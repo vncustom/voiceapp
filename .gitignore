@@ -1,0 +1,52 @@
+# --- Môi trường Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- BÍ MẬT: API key và lịch sử người dùng, tuyệt đối không đưa lên git ---
+long-tieng/cau-hinh.json
+long-tieng/lich-su.json
+.env
+
+# --- Dữ liệu sinh ra khi chạy app ---
+# Video và phụ đề đã lồng tiếng
+long-tieng/ket-qua/
+# Thư mục làm việc tạm của từng video
+long-tieng/tam/
+# Mô hình VieNeu tải về (~520 MB)
+long-tieng/mo-hinh/
+# Thư viện card NVIDIA tải thêm
+long-tieng/thu-vien-card/
+long-tieng/thu-vien-card-tam/
+# Bản yt-dlp tự cập nhật
+long-tieng/yt-dlp/
+long-tieng/yt-dlp-moi/
+long-tieng/yt-dlp-tam/
+*.part
+*.tmp
+
+# --- Tải riêng, quá nặng ---
+# ffmpeg.exe ~105 MB vượt giới hạn 100 MB của GitHub; giữ lại LICENSE và README.txt để đủ thông tin bản quyền
+ffmpeg/*.exe
+# Python đóng gói sẵn của bản cài đặt (nếu có)
+python/
+
+# --- Đóng gói / phát hành ---
+build/
+dist/
+*.zip
+*.msi
+
+# --- Hệ điều hành, trình soạn thảo ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# --- Công cụ Claude Code ---
+.claude/

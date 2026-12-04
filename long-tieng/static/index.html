@@ -1,0 +1,1840 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lồng Tiếng Việt</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b5281c'/%3E%3Cpath d='M12 16h40a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H30L19 55v-9h-7a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z' fill='%23fff'/%3E%3Cg stroke='%23b5281c' stroke-width='4.5' stroke-linecap='round'%3E%3Cpath d='M22 28v6M32 23v16M42 28v6'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f1ea; --panel: #fffdfa; --sunken: #f1ebe1; --fg: #231c16; --muted: #6e6358; --line: #e3d9cb;
+    --accent: #b5281c; --accent-fg: #fff; --accent-soft: #fbe8e4; --ok: #1b7246; --ok-soft: #e2f2e8; --bar: #ece4d8;
+    --shadow: 0 1px 2px rgb(60 40 20 / .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161311; --panel: #201c19; --sunken: #2a2521; --fg: #f2ece4; --muted: #a99d90; --line: #38312b;
+            --accent: #ee6253; --accent-fg: #1d0f0c; --accent-soft: #3b211d; --ok: #5ac48e; --ok-soft: #1c3227; --bar: #342d27;
+            --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .loadbar { position: relative; height: 3px; overflow: hidden; background: var(--bar); border-radius: 2px; }
+  .loadbar::after { content: ""; position: absolute; inset: 0; width: 38%; background: var(--accent); border-radius: 2px;
+                    animation: slide 1.1s ease-in-out infinite; }
+  #topbar { position: fixed; inset: 0 0 auto; z-index: 10; border-radius: 0; }
+  #offline { background: var(--accent-soft); color: var(--fg); border: 1px solid var(--accent); border-radius: 12px;
+             padding: 10px 14px; margin: 0 0 16px; font-size: 14px; }
+  .offline .skel { animation: none; }
+  .skel { height: 38px; margin: 4px 0; border-radius: 8px; background: var(--sunken); animation: pulse 1.2s ease-in-out infinite; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 20px 12px;
+          background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; padding: 2px 8px 16px; }
+  .brand svg { width: 30px; height: 30px; flex: none; }
+  .nav { font: inherit; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px;
+         border-radius: 11px; border: 1px solid transparent; background: transparent; color: var(--fg); cursor: pointer;
+         transition: background .12s, border-color .12s, transform .08s; }
+  .nav:hover { background: var(--sunken); }
+  .nav:active { transform: scale(.98); }
+  .nav.on { background: var(--accent-soft); border-color: var(--accent); }
+  .nav svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+  .nav.on svg { color: var(--accent); }
+  .nav b { display: block; font-weight: 600; line-height: 1.25; }
+  .nav small { display: block; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .side-foot { margin-top: auto; padding: 12px 8px 0; display: grid; gap: 8px; justify-items: start; }
+  .side-foot #hint { margin: 0; }
+  .side-foot #version { text-align: left; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; min-width: 0; }
+  .page > header { margin-bottom: 20px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 4px 0 0; }
+  #hint { flex: none; font-size: 13px; color: var(--muted); background: var(--panel); border: 1px solid var(--line);
+          border-radius: 999px; padding: 4px 12px; margin-top: 2px; }
+  #hint:empty { display: none; }
+  #hint.bad { color: var(--accent); border-color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  aside { display: grid; gap: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
+          scrollbar-width: thin; overscroll-behavior: contain; }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; }
+  .card > h2 { margin-bottom: 10px; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+
+  input[type=text], input[type=password], select { font: inherit; color: inherit; width: 100%; padding: 9px 11px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px; min-width: 0; }
+  textarea { font: inherit; color: inherit; width: 100%; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line);
+             border-radius: 11px; resize: vertical; min-height: 180px; line-height: 1.55; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible,
+  .drop:focus-visible, .nav:focus-visible, label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .muted.over { color: var(--accent); font-weight: 600; }
+  .msg { font-size: 13px; color: var(--accent); margin: 8px 0 0; }
+  .msg:empty { display: none; }
+  .switch { display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600; }
+  .switch input { appearance: none; flex: none; width: 38px; height: 22px; margin: 0; border-radius: 999px; background: var(--bar);
+                  position: relative; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+                         background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .15s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(16px); }
+  .go { width: 100%; padding: 12px 14px; font-size: 16px; margin-top: 14px; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; }
+  #link { padding: 11px 13px; font-size: 16px; }
+  #linkMsg { font-size: 13px; color: var(--accent); margin: 6px 0 0; }
+  #linkMsg:empty { display: none; }
+
+  .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 12px 0; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .drop { display: block; width: 100%; padding: 22px 16px; text-align: center; cursor: pointer; background: var(--sunken);
+          border: 1.5px dashed var(--line); border-radius: 11px; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-weight: 600; }
+  .drop span { color: var(--muted); font-size: 13px; }
+  #file, #sttFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+  .btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent;
+         color: var(--fg); cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap;
+         transition: background .12s, border-color .12s, color .12s, transform .08s; }
+  .btn:active, .chip:active, button.play:active { transform: scale(.97); }
+  .btn:hover { background: var(--sunken); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.toggle.on { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  button.link { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; flex: none; }
+
+  #empty, .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 16px; border: 1px dashed var(--line); border-radius: 14px; margin: 0; }
+  #jobs, #history, .joblist { display: grid; gap: 12px; }
+  .joblist:empty { display: none; }
+  audio { display: block; width: 100%; margin-top: 12px; }
+  .segs { display: grid; gap: 2px; max-height: 460px; overflow-y: auto; margin-top: 12px; padding: 6px; background: var(--sunken);
+          border-radius: 10px; scrollbar-width: thin; overscroll-behavior: contain; }
+  .seg { display: flex; gap: 12px; padding: 6px 8px; border-radius: 7px; }
+  .seg:hover { background: var(--panel); }
+  .seg .ts { flex: none; width: 52px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .seg .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .seg .txt p { margin: 0; }
+  .seg .txt .tr { color: var(--accent); }
+  .info-line { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+  .job { animation: rise .22s ease-out; transition: opacity .18s, transform .18s; }
+  .job.leaving { opacity: 0; transform: scale(.98); }
+  #jobs:empty, #history:empty { display: none; }
+  #historyHead { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .job-head { display: flex; gap: 12px; align-items: flex-start; }
+  .job-name { font-weight: 600; overflow-wrap: anywhere; flex: 1; min-width: 0; }
+  .job-time { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+  .job.running .pill, .job.uploading .pill { background: var(--accent-soft); color: var(--accent); }
+  .job.done .pill { background: var(--ok-soft); color: var(--ok); }
+  .job.error .pill { background: var(--accent); color: var(--accent-fg); }
+  .job-stage { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .job.error .job-stage { color: var(--accent); }
+  .steps { display: flex; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+  .steps li { flex: 1; text-align: center; padding-bottom: 5px; border-bottom: 3px solid var(--bar); transition: border-color .25s, color .25s; }
+  .steps li.past { border-color: var(--accent); }
+  .steps li.now { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .bar { position: relative; height: 6px; background: var(--bar); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .6s ease-out; }
+  /* Vệt sáng chạy liên tục: phần trăm đứng yên vẫn thấy app đang làm */
+  .job.running .bar::after { content: ""; position: absolute; inset: 0; width: 38%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent); animation: slide 1.5s linear infinite; }
+  .bar.busy i { width: 38% !important; animation: slide 1.1s ease-in-out infinite; transition: none; }
+  .job-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .player { position: relative; margin-top: 12px; animation: rise .22s ease-out; }
+  .player .loadbar { position: absolute; inset: auto 10px 0; opacity: 0; transition: opacity .15s; background: transparent; }
+  .player.loading .loadbar { opacity: 1; }
+  video { display: block; width: 100%; max-height: 480px; background: #000; border-radius: 10px; }
+  video::cue { font: 600 18px "Segoe UI", sans-serif; background: rgb(0 0 0 / .62); color: #fff; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+
+  .no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent);
+        color: var(--accent-fg); font-size: 12px; font-weight: 700; margin-right: 8px; vertical-align: 1px; }
+  .langs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .langs .skel { height: 56px; margin: 0; }
+  .lang { font: inherit; text-align: left; padding: 9px 12px; border-radius: 11px; border: 1.5px solid var(--line); background: var(--panel);
+          color: var(--fg); cursor: pointer; min-width: 0; transition: background .12s, border-color .12s, transform .08s; }
+  .lang:hover { background: var(--sunken); }
+  .lang:active { transform: scale(.97); }
+  .lang.on { border-color: var(--accent); background: var(--accent-soft); }
+  .lang b { display: block; font-weight: 600; }
+  .lang small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #choice { font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+  #choice b { color: var(--fg); font-weight: 600; }
+  #choice:empty { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { font: inherit; font-size: 13px; padding: 2px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg);
+          cursor: pointer; transition: background .12s, color .12s, transform .08s; }
+  .chip:hover { background: var(--sunken); }
+  .chip.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+  #voiceNow { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  #voices, #ttsVoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; align-content: start;
+            max-height: 340px; overflow-y: auto; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; overscroll-behavior: contain; }
+  #voices h3, #ttsVoices h3 { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 4px; }
+  #voices h3:first-child, #ttsVoices h3:first-child { margin-top: 0; }
+  .voice { position: relative; overflow: hidden; display: flex; align-items: center; gap: 9px; padding: 4px 8px; border-radius: 8px;
+           cursor: pointer; transition: background .12s; }
+  .vbar { position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+  .voice.loading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 38%; height: 2px; background: var(--accent);
+                          animation: slide 1.1s ease-in-out infinite; }
+  .voice:hover { background: var(--sunken); }
+  .voice.on { background: var(--accent-soft); }
+  .voice input { accent-color: var(--accent); margin: 0; flex: none; }
+  .voice .who { flex: 1; min-width: 0; line-height: 1.25; }
+  .voice b { font-weight: 600; display: block; }
+  .voice small { color: var(--muted); font-size: 12px; }
+  button.play { font: inherit; font-size: 13px; color: var(--fg); padding: 2px 10px; border-radius: 7px; background: var(--panel);
+                border: 1px solid var(--line); cursor: pointer; flex: none; min-width: 80px; }
+  button.play:hover { background: var(--sunken); }
+  button.play.playing { border-color: var(--accent); color: var(--accent); }
+
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .wide { grid-column: 1 / -1; }
+  .opt label, .opt .lab { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 30px; margin: 0; }
+  details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; font-size: 14px; }
+  #keyState.good { color: var(--ok); }
+  #keyState.bad { color: var(--accent); font-weight: 600; }
+  #keyForm { margin-top: 8px; animation: rise .16s ease-out; }
+  #keyLoad { margin-top: 8px; }
+  #keyMsg { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  #keyMsg.bad { color: var(--accent); }
+  #keyMsg.good { color: var(--ok); }
+  #keyHelp { font-size: 13px; margin: 6px 0 0; }
+  #keyHelp a { color: var(--accent); }
+  #gpuCard .bar { margin-top: 10px; }
+  #gpuBtn { margin-top: 10px; }
+  #version { color: var(--muted); font-size: 12px; text-align: center; margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    .job, .player, #keyForm { animation: none; }
+    .loadbar::after, .bar.busy i, .voice.loading::after { animation-duration: 2.6s; }
+    .job.running .bar::after { animation: none; }
+  }
+  /* Thanh bên chiếm 236px nên các cột nội dung gập lại sớm hơn kích thước cửa sổ */
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    aside { position: static; max-height: none; overflow: visible; }
+  }
+  @media (max-width: 860px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .side { position: sticky; z-index: 5; height: auto; flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px;
+            border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+    .brand, .side-foot, .nav small { display: none; }
+    .nav { width: auto; flex: none; padding: 8px 12px; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 20px 12px 40px; }
+    header { flex-direction: column; gap: 8px; }
+    .row { flex-direction: column; }
+    .opts { grid-template-columns: minmax(0, 1fr); }
+    .langs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #voices, #ttsVoices { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="topbar" class="loadbar"></div>
+<div class="app">
+<nav class="side" aria-label="Chức năng">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#b5281c"/><path d="M12 16h40a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H30L19 55v-9h-7a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z" fill="#fff"/><g stroke="#b5281c" stroke-width="4.5" stroke-linecap="round"><path d="M22 28v6M32 23v16M42 28v6"/></g></svg>
+    <span>Lồng Tiếng</span>
+  </div>
+  <button class="nav on" type="button" data-page="dub" aria-current="page">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg>
+    <span><b>Lồng tiếng</b><small>Video sang giọng mới</small></span>
+  </button>
+  <button class="nav" type="button" data-page="tts" aria-current="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M4 12h6M4 17h9"/><path d="M16 9.5v5l3-2.5z" fill="currentColor"/><path d="M20.5 8.5a5 5 0 0 1 0 7"/></svg>
+    <span><b>Text to Speech</b><small>Văn bản thành giọng đọc</small></span>
+  </button>
+  <button class="nav" type="button" data-page="stt" aria-current="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+    <span><b>Speech to Text</b><small>Giọng nói thành văn bản</small></span>
+  </button>
+  <div class="side-foot">
+    <span id="hint">Đang kết nối…</span>
+    <p id="version"></p>
+  </div>
+</nav>
+
+<div class="wrap">
+  <p id="offline" role="alert" hidden><b>Chưa kết nối được app.</b> Hãy mở lại app rồi đợi vài giây, trang sẽ tự kết nối lại.</p>
+
+  <section class="page" id="page-dub">
+  <header>
+    <div>
+      <h1>Lồng Tiếng Việt</h1>
+      <p class="sub">Dán link hoặc thả video vào, app sẽ nghe, dịch và đọc lại bằng tiếng Việt, Anh, Pháp hoặc Trung.</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Lồng tiếng sang tiếng nào?</h2></div>
+        <div id="targets" class="langs" role="radiogroup" aria-label="Lồng tiếng sang">
+          <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+        </div>
+        <input type="hidden" id="target" value="vi">
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2><span class="no">2</span>Chọn giọng đọc</h2>
+          <span id="voiceNow"></span>
+        </div>
+        <div class="chips" id="chips"></div>
+        <div id="voices"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+        <input type="hidden" id="voice" value="hoaimy">
+        <p class="note" id="voiceNote"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">3</span>Chọn video</h2></div>
+        <p id="choice"></p>
+        <form id="linkForm" class="row">
+          <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Link video"
+                 placeholder="Dán link video từ YouTube, Facebook, Bilibili...">
+          <button class="btn primary" type="submit">Lồng tiếng</button>
+        </form>
+        <p id="linkMsg"></p>
+        <div class="or">hoặc</div>
+        <label id="drop" class="drop" tabindex="0">
+          <input type="file" id="file" accept="video/*,.mkv,.flv,.wmv,.ts" multiple tabindex="-1">
+          <strong>Kéo thả video vào đây</strong>
+          <span>hoặc bấm để chọn file · MP4, MKV, MOV, AVI, WEBM</span>
+        </label>
+        <p class="note">Chỉ dùng với video bạn được phép sử dụng. Video riêng tư, cần đăng nhập, có khoá bản quyền hoặc từ trang chặn tải tự động như TikTok, Instagram sẽ không tải được; khi đó hãy tải về máy rồi thả vào đây.</p>
+      </section>
+
+      <div id="jobs"></div>
+      <p id="empty">Video đang xử lý và kết quả sẽ hiện ở đây.</p>
+      <h2 id="historyHead" hidden>Đã làm trước đây</h2>
+      <div id="history"></div>
+    </main>
+
+    <aside>
+      <section class="card" id="gpuCard" hidden>
+        <h2>Tăng tốc bằng card NVIDIA</h2>
+        <p class="note" id="gpuMsg"></p>
+        <div class="bar" id="gpuBar" hidden><i></i></div>
+        <button class="btn primary" id="gpuBtn" type="button">Tải bộ tăng tốc</button>
+      </section>
+
+      <section class="card">
+        <h2>Dịch bằng AI</h2>
+        <div class="opts">
+          <div class="opt wide"><label for="provider">Dịch vụ</label>
+            <select id="provider"><option value="gemini">Gemini (miễn phí)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option></select></div>
+          <div class="opt wide"><label for="aiModel">Model</label><select id="aiModel"><option>Đang tải…</option></select></div>
+          <div class="opt wide"><label for="rounds">Độ kỹ khi dịch</label>
+            <select id="rounds">
+              <option value="1">Chuẩn: đọc hết nội dung, dịch, soát 1 lượt</option>
+              <option value="2">Kỹ nhất: soát 2 lượt, chậm hơn</option>
+              <option value="0">Nhanh: dịch xong không soát lại</option>
+            </select></div>
+        </div>
+        <details id="keyBox">
+          <summary>API key: <span id="keyState"></span></summary>
+          <form id="keyForm" class="row">
+            <input id="apiKey" type="password" autocomplete="off" spellcheck="false" aria-label="API key">
+            <button class="btn" type="submit" id="keySave">Lưu key</button>
+          </form>
+          <div id="keyLoad" class="loadbar" hidden></div>
+          <p id="keyMsg"></p>
+          <p id="keyHelp"><a id="keyLink" target="_blank" rel="noopener"></a></p>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Tuỳ chọn khác</h2>
+        <div class="opts">
+          <div class="opt wide"><label for="model">Độ chính xác khi nghe</label><select id="model"><option>Đang tải…</option></select></div>
+          <div class="opt wide"><label for="language">Ngôn ngữ gốc của video</label>
+            <select id="language">
+              <option value="">Tự nhận diện</option>
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">Tiếng Anh</option>
+              <option value="zh">Tiếng Trung</option>
+              <option value="ja">Tiếng Nhật</option>
+              <option value="ko">Tiếng Hàn</option>
+              <option value="fr">Tiếng Pháp</option>
+              <option value="de">Tiếng Đức</option>
+              <option value="es">Tiếng Tây Ban Nha</option>
+              <option value="ru">Tiếng Nga</option>
+              <option value="th">Tiếng Thái</option>
+            </select></div>
+          <div class="opt wide"><div class="lab"><label for="duck" style="margin:0">Âm gốc khi đang đọc</label><span id="duckVal"></span></div>
+            <input type="range" id="duck" min="0" max="0.5" step="0.02" value="0.12"></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+  </section>
+
+  <!-- ================= Text to Speech ================= -->
+  <section class="page" id="page-tts" hidden>
+  <header>
+    <div>
+      <h1>Text to Speech</h1>
+      <p class="sub">Gõ, dán hoặc tải file văn bản lên, chọn ngôn ngữ và giọng đọc, rồi nghe thử và tải file âm thanh về.</p>
+    </div>
+  </header>
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Văn bản cần đọc</h2><span id="ttsCount" class="muted"></span></div>
+        <textarea id="ttsText" maxlength="60000" spellcheck="false" placeholder="Gõ hoặc dán văn bản vào đây. Cũng có thể kéo thả file văn bản vào ô này."></textarea>
+        <div class="actions">
+          <label class="btn" id="ttsFileBtn">Tải file văn bản<input type="file" id="ttsFile" accept=".txt,.md,.srt,.vtt,.docx,.csv" hidden></label>
+          <button class="btn" type="button" id="ttsPaste">Dán từ clipboard</button>
+          <button class="btn" type="button" id="ttsClear">Xoá hết</button>
+        </div>
+        <p class="note">Nhận file .txt, .md, .docx, .srt, .vtt. Với phụ đề .srt hoặc .vtt, app bỏ số thứ tự và mốc thời gian, chỉ đọc lời.</p>
+        <p class="msg" id="ttsMsg" role="alert"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">2</span>Ngôn ngữ</h2></div>
+        <div id="ttsLangs" class="langs" role="radiogroup" aria-label="Ngôn ngữ đọc">
+          <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">3</span>Chọn giọng đọc</h2><span id="voiceNowTts" class="muted"></span></div>
+        <div class="chips" id="ttsChips"></div>
+        <div id="ttsVoices"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+        <p class="note" id="ttsVoiceNote"></p>
+      </section>
+
+      <div id="ttsJobs" class="joblist"></div>
+      <p class="empty" id="ttsEmpty">File âm thanh đã tạo sẽ hiện ở đây.</p>
+    </main>
+
+    <aside>
+      <section class="card">
+        <h2>Tuỳ chọn giọng</h2>
+        <div class="opts">
+          <div class="opt wide"><div class="lab"><label for="ttsSpeed" style="margin:0">Tốc độ đọc</label><span id="ttsSpeedVal"></span></div>
+            <input type="range" id="ttsSpeed" min="0.5" max="2" step="0.05" value="1"></div>
+          <div class="opt wide"><div class="lab"><label for="ttsPitch" style="margin:0">Cao độ giọng</label><span id="ttsPitchVal"></span></div>
+            <input type="range" id="ttsPitch" min="-10" max="10" step="1" value="0"></div>
+        </div>
+        <p class="note">Tốc độ từ 0,5 đến 2 lần. Cao độ tính theo nấc, âm thấp hơn ở bên trái, cao hơn ở bên phải; chỉnh nhiều giọng sẽ kém tự nhiên.</p>
+        <button class="btn primary go" type="button" id="ttsGo">Đọc văn bản</button>
+      </section>
+    </aside>
+  </div>
+  </section>
+
+  <!-- ================= Speech to Text ================= -->
+  <section class="page" id="page-stt" hidden>
+  <header>
+    <div>
+      <h1>Speech to Text</h1>
+      <p class="sub">Tải file âm thanh hoặc video lên, hoặc dán link. App chép lời nói thành văn bản có mốc thời gian và có thể dịch sang ngôn ngữ bạn chọn.</p>
+    </div>
+  </header>
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Chọn file hoặc dán link</h2></div>
+        <label id="sttDrop" class="drop" tabindex="0">
+          <input type="file" id="sttFile" accept="audio/*,video/*,.mp3,.wav,.m4a,.mp4,.mov,.mkv,.flv,.wmv,.ts,.ogg,.opus,.flac,.aac" multiple tabindex="-1">
+          <strong>Kéo thả file âm thanh hoặc video vào đây</strong>
+          <span>hoặc bấm để chọn file · MP3, WAV, M4A, MP4, MOV, MKV, WEBM</span>
+        </label>
+        <div class="or">hoặc</div>
+        <form id="sttLinkForm" class="row">
+          <input id="sttLink" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Link âm thanh hoặc video"
+                 placeholder="Dán link âm thanh hoặc video (YouTube, Facebook, link .mp3...)">
+          <button class="btn primary" type="submit">Chép lời</button>
+        </form>
+        <p class="msg" id="sttMsg" role="alert"></p>
+        <p class="note">Chỉ dùng với nội dung bạn được phép sử dụng. Link riêng tư, cần đăng nhập hoặc từ trang chặn tải tự động sẽ không tải được; khi đó hãy tải về máy rồi thả vào đây.</p>
+      </section>
+
+      <div id="sttJobs" class="joblist"></div>
+      <p class="empty" id="sttEmpty">Văn bản chép được sẽ hiện ở đây.</p>
+    </main>
+
+    <aside>
+      <section class="card">
+        <h2>Tuỳ chọn chép lời</h2>
+        <div class="opts">
+          <div class="opt wide"><label for="sttModel">Độ chính xác khi nghe</label><select id="sttModel"><option>Đang tải…</option></select></div>
+          <div class="opt wide"><label for="sttLanguage">Ngôn ngữ trong file</label>
+            <select id="sttLanguage"></select></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="switch"><input type="checkbox" id="sttTranslate"><span>Dịch sang ngôn ngữ khác</span></label>
+        <div id="sttTransBox" hidden>
+          <div class="opts" style="margin-top:12px">
+            <div class="opt wide"><label for="sttTarget">Dịch sang</label><select id="sttTarget"></select></div>
+            <div class="opt wide"><label for="sttProvider">Dịch vụ AI</label>
+              <select id="sttProvider"><option value="gemini">Gemini (miễn phí)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option></select></div>
+            <div class="opt wide"><label for="sttAiModel">Model</label><select id="sttAiModel"></select></div>
+          </div>
+          <details id="sttKeyBox">
+            <summary>API key: <span id="sttKeyState"></span></summary>
+            <form id="sttKeyForm" class="row" style="margin-top:8px">
+              <input id="sttApiKey" type="password" autocomplete="off" spellcheck="false" aria-label="API key">
+              <button class="btn" type="submit" id="sttKeySave">Lưu key</button>
+            </form>
+            <p id="sttKeyMsg" class="note"></p>
+          </details>
+          <p class="note">Dùng chung dịch vụ AI và API key với trang Lồng tiếng. Bản dịch lưu thành file riêng, không ghi đè bản gốc.</p>
+        </div>
+      </section>
+    </aside>
+  </div>
+  </section>
+</div>
+</div>
+
+<script>
+// Mở nhầm file trực tiếp từ ổ đĩa thì trang không nối được với app: chuyển sang địa chỉ thật
+if (location.protocol === 'file:') location.replace('http://127.0.0.1:7861/');
+
+const $ = (id) => document.getElementById(id);
+const OPTS = ['voice', 'target', 'model', 'language', 'duck', 'provider', 'aiModel', 'rounds'];
+const TRACKS = { vi: ['vi', 'Tiếng Việt'], en: ['en', 'English'], fr: ['fr', 'Français'], zh: ['zh', '中文'] };
+const DEFAULT_VOICES = { vi: ['vn-trucly', 'hoaimy'], en: ['edge-ava', 'en-jenny'], fr: ['fr-denise', 'edge-vivienne'], zh: ['zh-xiaoxiao', 'zh-yunxi'] };
+const STATUS = { uploading: 'Đang nạp', queued: 'Đang chờ', running: 'Đang xử lý', done: 'Xong', error: 'Lỗi', cancelled: 'Đã huỷ' };
+const KEY_PAGES = {
+  gemini: ['Chưa có key? Lấy key Gemini miễn phí', 'https://aistudio.google.com/apikey'],
+  claude: ['Chưa có key? Lấy key Claude (trả phí theo lượt dùng)', 'https://platform.claude.com'],
+  openai: ['Chưa có key? Lấy key ChatGPT (trả phí theo lượt dùng)', 'https://platform.openai.com/api-keys'],
+};
+const STEPS = [['Tải', /link/i], ['Nghe', /nghe|nhận dạng/i], ['Dịch', /ngữ cảnh|dịch|gemini/i], ['Đọc', /đọc lời|căn lời|giọng vieneu|rút gọn|đọc lại/i], ['Ghép', /trộn|xuất/i]];
+const views = new Map();
+const pending = new Map();  // video đang gửi lên, máy chủ chưa có trong danh sách
+let actionSeq = 0;  // tăng sau mỗi thao tác để bỏ qua các bản danh sách cũ về muộn
+let inFlight = 1;   // số việc đang chờ mạng, lớn hơn 0 thì hiện thanh load trên cùng
+
+function net(n) {
+  inFlight += n;
+  $('topbar').hidden = inFlight <= 0;
+}
+
+function saved(k) { try { return localStorage.getItem('ltv.' + k); } catch { return null; } }
+function save(k, v) { try { localStorage.setItem('ltv.' + k, v); } catch {} }
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function showDuck() { $('duckVal').textContent = Math.round($('duck').value * 100) + '%'; }
+
+function options() {
+  return Object.fromEntries(OPTS.map((k) => [k, $(k).value]));
+}
+
+// Thẻ hiện ngay khi bấm; máy chủ nhận xong thì đổi sang mã của máy chủ, không bị nháy
+function adopt(key, job) {
+  const v = views.get(key);
+  pending.delete(key);
+  views.delete(key);
+  if (v) { v.id = job.id; views.set(job.id, v); }
+  actionSeq++;
+  last = [...last.filter((j) => j.id !== job.id), job];
+  render();
+  poll();
+}
+
+function send(file) {
+  const q = new URLSearchParams({ name: file.name, ...options() });
+  const key = 'up' + Math.random();
+  const job = { id: key, name: file.name, status: 'uploading', stage: 'Đang nạp video…', pct: 0 };
+  pending.set(key, job);
+  render();
+  net(1);
+  const x = new XMLHttpRequest();
+  x.open('PUT', '/api/upload?' + q);
+  x.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      job.pct = e.loaded / e.total * 100;
+      if (job.pct >= 100) { job.busy = true; job.stage = 'Đang lưu video vào app…'; }
+      render();
+    }
+  };
+  const fail = (msg) => { job.status = 'error'; job.error = msg; render(); };
+  x.onloadend = () => net(-1);
+  x.onload = () => {
+    if (x.status === 200) { adopt(key, JSON.parse(x.responseText)); return; }
+    let msg = 'Không nạp được video.';
+    try { msg = JSON.parse(x.responseText).error || msg; } catch {}
+    fail(msg);
+  };
+  x.onerror = () => fail('Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  x.send(file);
+}
+
+async function sendLinks(e) {
+  e.preventDefault();
+  const text = $('link').value.trim();
+  $('linkMsg').textContent = '';
+  if (!text) { $('linkMsg').textContent = 'Hãy dán link video vào ô trên.'; return; }
+  // Nút Chia sẻ của nhiều app chép kèm lời giới thiệu: chỉ lấy phần link
+  const urls = text.match(/https?:\/\/\S+/g) || [text];
+  $('link').value = '';
+  for (const url of urls) {
+    const key = 'up' + Math.random();
+    let name = url;
+    try { name = new URL(url).hostname; } catch {}
+    pending.set(key, { id: key, name, status: 'uploading', stage: 'Đang gửi link…', pct: 0, link: true, busy: true });
+    render();
+    net(1);
+    let problem = null;
+    try {
+      const r = await fetch('/api/link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, ...options() }),
+      });
+      const d = await r.json();
+      if (r.ok) adopt(key, d); else problem = d.error;
+    } catch {
+      problem = 'Mất kết nối với app. Hãy mở lại app rồi thử lại.';
+    }
+    net(-1);
+    if (problem) {
+      pending.delete(key);
+      leave(key);
+      render();
+      $('link').value = text;
+      $('linkMsg').textContent = problem;
+      return;
+    }
+  }
+}
+
+function leave(key) {
+  const v = views.get(key);
+  if (!v) return;
+  views.delete(key);
+  v.root.classList.add('leaving');
+  setTimeout(() => v.root.remove(), 180);
+}
+
+function makeView(job) {
+  const root = el('section', 'card job');
+  const head = el('div', 'job-head');
+  const name = el('div', 'job-name', job.name);
+  const time = el('span', 'job-time');
+  const pill = el('span', 'pill');
+  head.append(name, time, pill);
+  const stage = el('div', 'job-stage');
+  const steps = el('ol', 'steps');
+  STEPS.slice(job.link ? 0 : 1).forEach(([label, test]) => {
+    const li = el('li', '', label);
+    li.dataset.test = test.source;
+    steps.appendChild(li);
+  });
+  const bar = el('div', 'bar');
+  const fill = el('i');
+  bar.appendChild(fill);
+  const foot = el('div', 'job-foot');
+  const cancel = el('button', 'link', 'Huỷ');
+  cancel.type = 'button';
+  root.append(head, stage, steps, bar, foot);
+  foot.appendChild(cancel);
+  if (job.old) $('history').appendChild(root); else $('jobs').prepend(root);
+  const v = { id: job.id, root, name, time, pill, stage, steps, bar, fill, foot, cancel, status: null, stopping: false, old: !!job.old };
+  cancel.onclick = () => {
+    v.stopping = true;
+    cancel.disabled = true;
+    cancel.textContent = 'Đang huỷ…';
+    render();
+    fetch(`/api/jobs/${v.id}/cancel`, { method: 'POST' }).then(poll);
+  };
+  return v;
+}
+
+function showSteps(v, stage) {
+  const items = [...v.steps.children];
+  const now = items.findIndex((li) => new RegExp(li.dataset.test, 'i').test(stage));
+  items.forEach((li, i) => { li.className = now < 0 ? '' : i < now ? 'past' : i === now ? 'now' : ''; });
+}
+
+function addSubtitleSwitch(video, jobId, row, lang) {
+  const track = el('track');
+  track.kind = 'subtitles';
+  [track.srclang, track.label] = TRACKS[lang] || TRACKS.vi;
+  track.src = `/ket-qua/${jobId}/vtt`;
+  video.appendChild(track);
+  const button = el('button', 'btn toggle');
+  button.type = 'button';
+  const paint = (on) => {
+    button.textContent = on ? 'Phụ đề: Bật' : 'Phụ đề: Tắt';
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', on);
+  };
+  const set = (on) => {
+    video.textTracks[0].mode = on ? 'showing' : 'hidden';
+    paint(on);
+  };
+  button.onclick = () => {
+    const on = video.textTracks[0].mode !== 'showing';
+    save('subs', on ? '1' : '0');
+    set(on);
+  };
+  // Giữ nút khớp nếu người dùng bật tắt bằng nút CC của trình phát
+  video.textTracks.addEventListener('change', () => paint(video.textTracks[0].mode === 'showing'));
+  set(saved('subs') !== '0');
+  row.appendChild(button);
+}
+
+function when(t) {
+  return new Date(t * 1000).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric', year: 'numeric' });
+}
+
+// Video làm từ lần mở app trước: thu gọn, bấm Xem lại mới hiện trình phát
+function finishLater(v, job) {
+  v.bar.remove();
+  v.steps.remove();
+  v.foot.remove();
+  v.time.textContent = when(job.finished);
+  const row = el('div', 'actions');
+  const watch = el('button', 'btn primary', 'Xem lại');
+  watch.type = 'button';
+  watch.onclick = () => { row.remove(); finish(v, job); };
+  row.appendChild(watch);
+  const link = (text, href) => { const a = el('a', 'btn', text); a.href = href; row.appendChild(a); };
+  link('Tải video', `/ket-qua/${job.id}/video?tai=1`);
+  if (job.srt) link('Tải phụ đề .srt', `/ket-qua/${job.id}/srt?tai=1`);
+  addRemove(row, job);
+  v.root.appendChild(row);
+}
+
+function finish(v, job) {
+  v.bar.remove();
+  v.steps.remove();
+  v.foot.remove();
+  if (!job.old) v.time.textContent = '';
+  const shell = el('div', 'player loading');
+  const video = el('video');
+  video.controls = true;
+  video.preload = 'metadata';
+  ['loadstart', 'waiting', 'seeking'].forEach((t) => video.addEventListener(t, () => shell.classList.add('loading')));
+  ['canplay', 'playing', 'seeked', 'error'].forEach((t) => video.addEventListener(t, () => shell.classList.remove('loading')));
+  video.src = `/ket-qua/${job.id}/video`;
+  shell.append(video, el('div', 'loadbar'));
+  const row = el('div', 'actions');
+  v.root.append(shell, row);
+  const link = (text, href, cls) => {
+    const a = el('a', 'btn ' + (cls || ''), text);
+    a.href = href;
+    row.appendChild(a);
+  };
+  link('Tải video', `/ket-qua/${job.id}/video?tai=1`, 'primary');
+  if (job.srt) {
+    addSubtitleSwitch(video, job.id, row, job.target);
+    link('Tải phụ đề .srt', `/ket-qua/${job.id}/srt?tai=1`);
+  }
+  const open = el('button', 'btn', 'Mở thư mục kết quả');
+  open.type = 'button';
+  open.onclick = () => fetch('/api/open-output', { method: 'POST' });
+  row.append(open);
+  addRemove(row, job);
+}
+
+function addRemove(parent, job) {
+  const hide = el('button', 'link', 'Bỏ khỏi danh sách');
+  hide.type = 'button';
+  hide.onclick = () => {
+    if (pending.delete(job.id)) { leave(job.id); render(); return; }
+    actionSeq++;
+    last = last.filter((j) => j.id !== job.id);
+    render();
+    fetch(`/api/jobs/${job.id}/remove`, { method: 'POST' }).then(() => { actionSeq++; poll(); });
+  };
+  parent.appendChild(hide);
+}
+
+function summary(s) {
+  const took = s.seconds >= 60 ? `${Math.floor(s.seconds / 60)} phút ${s.seconds % 60} giây` : `${s.seconds} giây`;
+  return `Xong trong ${took} · ${s.lines} câu đã lồng tiếng` + (s.edited ? ` · soát sửa ${s.edited} câu` : '')
+    + (s.shortened ? ` · rút gọn ${s.shortened} câu cho khớp thời gian` : '')
+    + (s.context ? '' : ' · chưa đọc được toàn bộ ngữ cảnh') + (s.skipped ? ` · bỏ qua ${s.skipped} câu do lỗi giọng đọc` : '')
+    + (s.backup ? ` · ${s.backup} câu dùng giọng dự phòng do dịch vụ giọng lỗi` : '')
+    + ` · dùng ${s.tokens.toLocaleString('vi-VN')} token AI`;
+}
+
+function update(job) {
+  let v = views.get(job.id);
+  if (!v) { v = makeView(job); views.set(job.id, v); }
+  const into = job.target && job.target !== 'vi' && targets.find((t) => t.id === job.target);
+  v.name.textContent = job.name + (into ? ` · sang ${into.label}` : '');
+  v.pill.textContent = v.stopping && job.status === 'running' ? 'Đang huỷ' : STATUS[job.status] || '';
+  v.cancel.hidden = job.status === 'uploading';
+  v.started = job.started;
+  if (v.status === job.status && job.status === 'done') return;
+  const first = v.status !== job.status;
+  v.status = job.status;
+  v.root.className = 'card job ' + job.status;
+  if (job.status === 'done') {
+    v.stage.textContent = job.stats ? summary(job.stats) : '';
+    if (first) (job.old ? finishLater : finish)(v, job);
+    return;
+  }
+  if (job.status === 'error' || job.status === 'cancelled') {
+    v.stage.textContent = job.status === 'error' ? job.error : 'Đã huỷ video này.';
+    if (first) {
+      v.bar.remove();
+      v.steps.remove();
+      v.cancel.remove();
+      v.time.textContent = '';
+      addRemove(v.foot, job);
+    }
+    return;
+  }
+  const busy = !!job.busy || v.stopping;
+  v.stage.textContent = v.stopping ? 'Đang dừng lại…'
+    : job.stage + (job.status === 'queued' || busy ? '' : ` ${Math.round(job.pct)}%`);
+  showSteps(v, job.stage);
+  v.bar.classList.toggle('busy', busy);
+  v.fill.style.width = job.pct + '%';
+}
+
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+setInterval(() => [views, KV.tts.views, KV.stt.views].forEach((map) => map.forEach((v) => {
+  if (v.status === 'running' && v.started) v.time.textContent = clock(Date.now() / 1000 - v.started);
+})), 1000);
+
+let last = [];
+let allJobs = [];   // mọi việc máy chủ báo, mọi loại: để biết còn việc đang chạy thì hỏi nhanh hơn
+function render() {
+  last.forEach(update);
+  pending.forEach(update);
+  [...views.keys()].forEach((id) => { if (!pending.has(id) && !last.some((j) => j.id === id)) leave(id); });
+  const shown = [...views.values()];
+  $('empty').hidden = shown.some((v) => !v.old);
+  $('historyHead').hidden = !shown.some((v) => v.old);
+}
+
+function fillModels(list) {
+  const sel = $('model');
+  if (sel.dataset.ready) return;
+  sel.dataset.ready = '1';
+  sel.textContent = '';
+  list.forEach((m) => {
+    const o = el('option', '', m.label + (m.cached ? '' : ` (tải ${m.size} lần đầu)`));
+    o.value = m.id;
+    sel.appendChild(o);
+  });
+  const s = saved('model');
+  if (s && list.some((m) => m.id === s)) sel.value = s;
+  // Speech to Text có ô chọn độ chính xác riêng, cùng danh sách model
+  $('sttModel').innerHTML = sel.innerHTML;
+  const t = saved('sttModel');
+  if (t && list.some((m) => m.id === t)) $('sttModel').value = t;
+  else $('sttModel').selectedIndex = 0;
+}
+
+const player = new Audio();
+let playing = null;
+
+function stopSample() {
+  player.pause();
+  if (playing) {
+    playing.textContent = 'Nghe thử';
+    playing.classList.remove('playing');
+    playing.closest('.voice').classList.remove('loading');
+  }
+  playing = null;
+}
+
+function followSample(button) {
+  const fill = button.closest('.voice').querySelector('.vbar');
+  const step = () => {
+    if (playing !== button) { fill.style.transform = 'scaleX(0)'; return; }
+    fill.style.transform = `scaleX(${player.currentTime / (player.duration || 1)})`;
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
+async function playSample(id, button, lang = target()) {
+  const same = playing === button;
+  stopSample();
+  if (same) return;
+  playing = button;
+  button.textContent = 'Đang tải…';
+  button.classList.add('playing');
+  button.closest('.voice').classList.add('loading');
+  player.src = `/api/voice-sample/${id}?lang=${lang}`;
+  try {
+    await player.play();
+    if (playing === button) {
+      button.textContent = 'Dừng';
+      button.closest('.voice').classList.remove('loading');
+      followSample(button);
+    }
+  } catch {
+    if (playing === button) { stopSample(); button.textContent = 'Lỗi, thử lại'; }
+  }
+}
+player.addEventListener('ended', stopSample);
+
+function pickVoice(id, label) {
+  $('voice').value = id;
+  $('voiceNow').textContent = 'Đang chọn: ' + label;
+  save(voiceKey(target()), id);
+  showChoice();
+  $('voices').querySelectorAll('.voice').forEach((r) => r.classList.toggle('on', r.dataset.id === id));
+}
+
+const FILTERS = [
+  ['Tất cả', () => true],
+  ['Nữ', (t) => t.startsWith('Nữ')],
+  ['Nam', (t) => t.startsWith('Nam')],
+  ['Miền Bắc', (t) => t.includes('miền Bắc')],
+  ['Miền Trung', (t) => t.includes('miền Trung')],
+  ['Miền Nam', (t) => t.includes('miền Nam')],
+];
+
+function filterVoices(test, chip, list = $('voices'), chips = $('chips')) {
+  chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === chip));
+  list.scrollTop = 0;
+  let heading = null;
+  let seen = false;
+  [...list.children].forEach((e) => {
+    if (e.tagName === 'H3') {
+      if (heading) heading.hidden = !seen;
+      heading = e;
+      seen = false;
+    } else {
+      e.hidden = !test(e.dataset.tag);
+      seen = seen || !e.hidden;
+    }
+  });
+  if (heading) heading.hidden = !seen;
+}
+
+function groupRank(group) {
+  return group.startsWith('VieNeu') ? 0 : group.includes('đa ngôn ngữ') ? 2 : 1;
+}
+
+let allVoices = null;
+let targets = [];
+const target = () => $('target').value || 'vi';
+const voiceKey = (t) => (t === 'vi' ? 'voice' : 'voice.' + t);  // tiếng Việt giữ chỗ lưu cũ
+
+// Nhóm của giọng khi lồng tiếng sang tiếng t; null là giọng không đọc được tiếng đó
+function voiceGroup(v, t) {
+  if (v.engine === 'vieneu') return t === 'vi' ? v.group : null;
+  if (v.lang === t) return (targets.find((x) => x.id === t) || v).group;
+  return v.multi ? v.group : null;
+}
+
+const NATIVE = { vi: 'Vietnamese', en: 'English', fr: 'Français', zh: '中文' };
+
+function fillTargets(list) {
+  if (targets.length) return;
+  targets = list;
+  const box = $('targets');
+  box.textContent = '';
+  list.forEach((t) => {
+    const b = el('button', 'lang');
+    b.type = 'button';
+    b.dataset.id = t.id;
+    b.setAttribute('role', 'radio');
+    b.append(el('b', '', t.label[0].toUpperCase() + t.label.slice(1)), el('small', '', NATIVE[t.id] || ''));
+    b.onclick = () => setTarget(t.id);
+    box.appendChild(b);
+  });
+  const s = saved('target');
+  paintTarget(s && list.some((t) => t.id === s) ? s : 'vi');
+}
+
+function paintTarget(t) {
+  $('target').value = t;
+  $('targets').querySelectorAll('.lang').forEach((b) => {
+    b.classList.toggle('on', b.dataset.id === t);
+    b.setAttribute('aria-checked', b.dataset.id === t);
+  });
+}
+
+function setTarget(t) {
+  if (t === target()) return;
+  paintTarget(t);
+  save('target', t);
+  if (allVoices) renderVoices();
+}
+
+// Số giọng của từng tiếng hiện ngay trên nút chọn tiếng
+function countVoices() {
+  $('targets').querySelectorAll('.lang').forEach((b) => {
+    const n = allVoices.filter((v) => voiceGroup(v, b.dataset.id)).length;
+    b.querySelector('small').textContent = `${NATIVE[b.dataset.id] || ''} · ${n} giọng`;
+  });
+}
+
+function showChoice() {
+  const t = targets.find((x) => x.id === target());
+  const v = allVoices && allVoices.find((x) => x.id === $('voice').value);
+  if (!t || !v) return;
+  const c = $('choice');
+  c.textContent = '';
+  c.append('Sẽ lồng tiếng sang ', el('b', '', t.label), ' bằng giọng ', el('b', '', v.label), '.');
+}
+
+function fillVoices(list) {
+  if (allVoices) return;
+  allVoices = list;
+  countVoices();
+  renderVoices();
+}
+
+function renderVoices() {
+  const t = target();
+  const box = $('voices');
+  stopSample();
+  box.textContent = '';
+  $('chips').textContent = '';
+  const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, t) })).filter((v) => v.shown);
+  const sorted = [...list].sort((a, b) => groupRank(a.shown) - groupRank(b.shown));
+  let group = null;
+  sorted.forEach((v) => {
+    if (v.shown !== group) { group = v.shown; box.appendChild(el('h3', '', group)); }
+    const row = el('label', 'voice');
+    row.dataset.id = v.id;
+    row.dataset.tag = v.tag;
+    const radio = el('input');
+    radio.type = 'radio';
+    radio.name = 'voicePick';
+    radio.onchange = () => pickVoice(v.id, v.label);
+    const who = el('span', 'who');
+    who.append(el('b', '', v.label), el('small', '', v.tag));
+    const play = el('button', 'play', 'Nghe thử');
+    play.type = 'button';
+    play.onclick = (e) => { e.preventDefault(); playSample(v.id, play); };
+    row.append(radio, who, play, el('i', 'vbar'));
+    box.appendChild(row);
+  });
+  // Chỉ hiện nút lọc nào có giọng để chọn (giọng theo miền chỉ có ở tiếng Việt)
+  FILTERS.filter(([, test]) => list.some((v) => test(v.tag))).forEach(([label, test], i) => {
+    const chip = el('button', 'chip' + (i ? '' : ' on'), label);
+    chip.type = 'button';
+    chip.onclick = () => filterVoices(test, chip);
+    $('chips').appendChild(chip);
+  });
+  const s = saved(voiceKey(t));
+  const chosen = list.find((v) => v.id === s)
+    || (DEFAULT_VOICES[t] || []).map((id) => list.find((v) => v.id === id)).find(Boolean) || list[0];
+  pickVoice(chosen.id, chosen.label);
+  const row = box.querySelector(`[data-id="${chosen.id}"]`);
+  row.querySelector('input').checked = true;
+  box.scrollTop = row.offsetTop - box.offsetTop - 28;  // giọng đang chọn không bị khuất trong danh sách
+  showVoiceNote();
+}
+
+let vieneuReady = true;
+function showVoiceNote() {
+  $('voiceNote').textContent = 'Tất cả đều miễn phí. Bấm Nghe thử để so sánh trước khi chọn.'
+    + (target() === 'vi' ? (vieneuReady ? '' : ' Giọng VieNeu tải thêm 0,5 GB ở lần dùng đầu, sau đó đọc ngay trên máy, không cần mạng.')
+      : ' Giọng đa ngôn ngữ đọc được mọi tiếng nhưng có thể hơi lơ lớ, nên ưu tiên nhóm giọng chuẩn ở trên.');
+}
+
+let info = null;
+let keyShownFor = null;
+function fillAi(d) {
+  info = d;
+  const sel = $('aiModel');
+  const provider = $('provider').value;
+  if (sel.dataset.for !== provider) {
+    sel.textContent = '';
+    d.aiModels[provider].forEach((m) => {
+      const o = el('option', '', m.label);
+      o.value = m.id;
+      sel.appendChild(o);
+    });
+    sel.dataset.for = provider;
+    const s = saved('aiModel.' + provider);
+    if (s && d.aiModels[provider].some((m) => m.id === s)) sel.value = s;
+  }
+  const has = d.keys[provider];
+  $('keyLink').textContent = KEY_PAGES[provider][0];
+  $('keyLink').href = KEY_PAGES[provider][1];
+  $('keyState').textContent = has ? 'đã lưu' : 'chưa có, cần nhập để dịch';
+  $('keyState').className = has ? 'good' : 'bad';
+  if (keyShownFor !== provider) {  // chỉ tự mở khi đổi dịch vụ, không giành thao tác của người dùng
+    keyShownFor = provider;
+    $('keyBox').open = !has;
+  }
+  $('apiKey').placeholder = has ? 'Dán key mới để thay, để trống rồi Lưu để xoá' : 'Dán API key vào đây';
+  const msg = $('keyMsg');
+  if (!msg.dataset.hold) {
+    msg.className = '';
+    msg.textContent = 'Key chỉ lưu trên máy này.';
+  }
+  fillSttAi(has);
+}
+
+// Trang Speech to Text dùng chung dịch vụ, model và key với trang Lồng tiếng: chỉ phản chiếu lại
+function fillSttAi(has) {
+  $('sttProvider').value = $('provider').value;
+  const sel = $('sttAiModel');
+  if (sel.dataset.for !== $('provider').value || sel.options.length !== $('aiModel').options.length) {
+    sel.innerHTML = $('aiModel').innerHTML;
+    sel.dataset.for = $('provider').value;
+  }
+  sel.value = $('aiModel').value;
+  $('sttKeyState').textContent = has ? 'đã lưu' : 'chưa có, cần nhập để dịch';
+  $('sttKeyState').className = has ? 'good' : 'bad';
+  $('sttApiKey').placeholder = has ? 'Dán key mới để thay, để trống rồi Lưu để xoá' : 'Dán API key vào đây';
+  if (!has && !$('sttKeyBox').dataset.shown) $('sttKeyBox').open = $('sttKeyBox').dataset.shown = true;
+}
+
+function fillGpu(g) {
+  const show = g.card && !g.ready;
+  $('gpuCard').hidden = !show;
+  if (!show) return;
+  const running = g.status === 'running';
+  $('gpuBtn').hidden = running;
+  $('gpuBtn').textContent = g.status === 'error' ? 'Tải lại' : 'Tải bộ tăng tốc';
+  $('gpuBar').hidden = !running;
+  $('gpuBar').classList.toggle('busy', running && !g.total);
+  $('gpuBar').firstElementChild.style.width = g.total ? g.done / g.total * 100 + '%' : '0';
+  const size = (n) => (n / 2 ** 30).toFixed(1).replace('.', ',');
+  $('gpuMsg').textContent = g.status === 'error' ? g.error
+    : running ? g.stage + (g.total ? ` ${size(g.done)} / ${size(g.total)} GB` : '')
+    : 'Máy bạn có card NVIDIA. Tải thêm khoảng 1,2 GB để app nghe nhanh hơn nhiều lần, ổ đĩa cần trống 4 GB. Chỉ cần tải một lần.';
+}
+
+async function saveKey(e) {
+  e.preventDefault();
+  const msg = $('keyMsg');
+  msg.dataset.hold = '1';
+  msg.className = '';
+  msg.textContent = 'Đang kiểm tra key với máy chủ AI…';
+  $('keySave').disabled = true;
+  $('keySave').textContent = 'Đang kiểm tra…';
+  $('keyLoad').hidden = false;
+  try {
+    const r = await fetch('/api/key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: $('provider').value, key: $('apiKey').value }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      $('apiKey').value = '';
+      delete msg.dataset.hold;
+      await poll();
+    } else {
+      msg.className = 'bad';
+      msg.textContent = d.error;
+    }
+  } catch {
+    msg.className = 'bad';
+    msg.textContent = 'Mất kết nối với app.';
+  }
+  $('keyLoad').hidden = true;
+  $('keySave').textContent = 'Lưu key';
+  $('keySave').disabled = false;
+}
+
+let polling = null;
+function poll() {
+  polling ||= refresh().finally(() => { polling = null; });
+  return polling;
+}
+
+let firstLoad = true;
+async function refresh() {
+  const seq = actionSeq;
+  try {
+    const d = await (await fetch('/api/status')).json();
+    fillModels(d.models);
+    fillTargets(d.targets);
+    vieneuReady = d.vieneuReady;
+    fillVoices(d.voices);
+    showVoiceNote();
+    fillAi(d);
+    fillSttLangs(d.sttLangs);
+    ttsFill();
+    fillGpu(d.gpu);
+    $('version').textContent = 'Phiên bản ' + d.version;
+    $('hint').className = '';
+    $('hint').textContent = d.device === 'cuda' ? 'Đang dùng card đồ hoạ' : d.device === 'cpu' ? 'Đang dùng CPU, video dài sẽ lâu' : '';
+    if (seq === actionSeq) {
+      allJobs = d.jobs;
+      const of = (kind) => d.jobs.filter((j) => (j.kind || 'dub') === kind);
+      last = of('dub');
+      lastTts = of('tts');
+      lastStt = of('stt');
+    }
+    render();
+    renderKinds();
+    setOffline(false);
+  } catch {
+    setOffline(true);
+  }
+  // Có kết quả hay lỗi cũng dừng thanh chờ ban đầu, không để nó chạy mãi
+  if (firstLoad) { firstLoad = false; net(-1); }
+}
+
+function setOffline(off) {
+  document.body.classList.toggle('offline', off);
+  $('offline').hidden = !off;
+  if (off) {
+    $('hint').className = 'bad';
+    $('hint').textContent = 'Mất kết nối';
+  }
+}
+
+$('provider').addEventListener('change', () => {
+  save('provider', $('provider').value);
+  delete $('keyMsg').dataset.hold;
+  if (info) fillAi(info);
+});
+$('aiModel').addEventListener('change', () => save('aiModel.' + $('provider').value, $('aiModel').value));
+$('keyForm').addEventListener('submit', saveKey);
+$('gpuBtn').addEventListener('click', () => fetch('/api/gpu', { method: 'POST' }).then(poll));
+$('linkForm').addEventListener('submit', sendLinks);
+if (saved('provider')) $('provider').value = saved('provider');
+['rounds', 'language', 'duck', 'model'].forEach((k) => $(k).addEventListener('change', () => save(k, $(k).value)));
+['rounds', 'language', 'duck'].forEach((k) => { const s = saved(k); if (s !== null) $(k).value = s; });
+$('duck').addEventListener('input', showDuck);
+showDuck();
+
+const zone = $('drop');
+$('file').addEventListener('change', (e) => { [...e.target.files].forEach(send); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
+zone.addEventListener('drop', (e) => [...e.dataTransfer.files].forEach(send));
+zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+// ===================== Thanh bên: chuyển giữa các trang =====================
+const PAGES = { dub: 'Lồng Tiếng Việt', tts: 'Text to Speech · Lồng Tiếng Việt', stt: 'Speech to Text · Lồng Tiếng Việt' };
+
+function showPage(name) {
+  if (!PAGES[name]) name = 'dub';
+  Object.keys(PAGES).forEach((p) => { $('page-' + p).hidden = p !== name; });
+  document.querySelectorAll('.nav').forEach((b) => {
+    const on = b.dataset.page === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-current', on ? 'page' : 'false');
+  });
+  save('page', name);
+  stopSample();
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  document.title = PAGES[name];
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.nav').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
+window.addEventListener('hashchange', () => showPage(location.hash.slice(1)));
+
+// ===================== Việc của Text to Speech và Speech to Text =====================
+const KV = {
+  tts: { views: new Map(), box: 'ttsJobs', empty: 'ttsEmpty' },
+  stt: { views: new Map(), box: 'sttJobs', empty: 'sttEmpty' },
+};
+let lastTts = [];
+let lastStt = [];
+const pendingStt = new Map();  // file đang gửi lên, máy chủ chưa có trong danh sách
+const LANG_NAMES = { vi: 'tiếng Việt', en: 'tiếng Anh', fr: 'tiếng Pháp', zh: 'tiếng Trung', ja: 'tiếng Nhật', ko: 'tiếng Hàn',
+  de: 'tiếng Đức', es: 'tiếng Tây Ban Nha', ru: 'tiếng Nga', th: 'tiếng Thái', pt: 'tiếng Bồ Đào Nha', it: 'tiếng Ý',
+  id: 'tiếng Indonesia', ar: 'tiếng Ả Rập', hi: 'tiếng Hindi' };
+const langName = (code) => LANG_NAMES[code] || code;
+
+function setMsg(id, text) { $(id).textContent = text || ''; }
+
+function makeKindView(kind, job) {
+  const root = el('section', 'card job');
+  const head = el('div', 'job-head');
+  const name = el('div', 'job-name', job.name);
+  const time = el('span', 'job-time');
+  const pill = el('span', 'pill');
+  head.append(name, time, pill);
+  const stage = el('div', 'job-stage');
+  const bar = el('div', 'bar');
+  const fill = el('i');
+  bar.appendChild(fill);
+  const foot = el('div', 'job-foot');
+  const cancel = el('button', 'link', 'Huỷ');
+  cancel.type = 'button';
+  foot.appendChild(cancel);
+  root.append(head, stage, bar, foot);
+  $(KV[kind].box).prepend(root);
+  const v = { id: job.id, kind, root, name, time, pill, stage, bar, fill, foot, cancel, status: null, stopping: false };
+  cancel.onclick = () => {
+    const up = pendingStt.get(v.id);
+    if (up) {  // file đang nạp lên: dừng ngay, máy chủ chưa biết gì về việc này
+      if (up.abort) up.abort();
+      pendingStt.delete(v.id);
+      leaveKind(kind, v.id);
+      renderKinds();
+      return;
+    }
+    v.stopping = true;
+    cancel.disabled = true;
+    cancel.textContent = 'Đang huỷ…';
+    renderKinds();
+    fetch(`/api/jobs/${v.id}/cancel`, { method: 'POST' }).then(poll);
+  };
+  return v;
+}
+
+function leaveKind(kind, id) {
+  const v = KV[kind].views.get(id);
+  if (!v) return;
+  KV[kind].views.delete(id);
+  v.root.classList.add('leaving');
+  setTimeout(() => v.root.remove(), 180);
+}
+
+function seconds(n) { return n >= 60 ? `${Math.floor(n / 60)} phút ${n % 60} giây` : `${n} giây`; }
+
+function summaryKind(kind, s) {
+  if (kind === 'tts') {
+    return `Xong trong ${seconds(s.took)} · ${s.chars.toLocaleString('vi-VN')} ký tự · âm thanh dài ${seconds(Math.round(s.seconds))} · giọng ${s.voice}`;
+  }
+  return `Xong trong ${seconds(s.seconds)} · ${s.lines} câu · nhận ra ${langName(s.language)}`
+    + (s.target ? ` · đã dịch sang ${langName(s.target)} (${s.tokens.toLocaleString('vi-VN')} token AI)` : '')
+    + (s.skippedTranslation ? ' · file đã là ngôn ngữ cần dịch nên không dịch lại' : '');
+}
+
+function updateKind(kind, job) {
+  const K = KV[kind];
+  let v = K.views.get(job.id);
+  if (!v) { v = makeKindView(kind, job); K.views.set(job.id, v); }
+  const into = kind === 'stt' && job.target ? ` · dịch sang ${langName(job.target)}` : '';
+  v.name.textContent = job.name + into;
+  v.pill.textContent = v.stopping && job.status === 'running' ? 'Đang huỷ' : STATUS[job.status] || '';
+  v.cancel.hidden = job.status === 'uploading' && !job.abort;  // gửi link đi rồi thì không rút lại được
+  v.started = job.started;
+  if (v.status === job.status && job.status === 'done') return;
+  const first = v.status !== job.status;
+  v.status = job.status;
+  v.root.className = 'card job ' + job.status;
+  if (job.status === 'done') {
+    v.stage.textContent = job.stats ? summaryKind(kind, job.stats) : '';
+    if (first) {
+      v.bar.remove();
+      v.foot.remove();
+      v.time.textContent = '';
+      (kind === 'tts' ? finishTts : finishStt)(v, job);
+    }
+    return;
+  }
+  if (job.status === 'error' || job.status === 'cancelled') {
+    v.stage.textContent = job.status === 'error' ? job.error : 'Đã huỷ việc này.';
+    if (first) {
+      v.bar.remove();
+      v.cancel.remove();
+      v.time.textContent = '';
+      addRemoveKind(v.foot, kind, job);
+    }
+    return;
+  }
+  const busy = !!job.busy || v.stopping;
+  v.stage.textContent = v.stopping ? 'Đang dừng lại…'
+    : job.stage + (job.status === 'queued' || busy ? '' : ` ${Math.round(job.pct)}%`);
+  v.bar.classList.toggle('busy', busy);
+  v.fill.style.width = job.pct + '%';
+}
+
+function renderKinds() {
+  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()] };
+  Object.keys(KV).forEach((kind) => {
+    const list = sets[kind];
+    list.forEach((j) => updateKind(kind, j));
+    [...KV[kind].views.keys()].forEach((id) => { if (!list.some((j) => j.id === id)) leaveKind(kind, id); });
+    $(KV[kind].empty).hidden = KV[kind].views.size > 0;
+  });
+}
+
+function addRemoveKind(parent, kind, job) {
+  const hide = el('button', 'link', 'Bỏ khỏi danh sách');
+  hide.type = 'button';
+  hide.onclick = () => {
+    if (pendingStt.delete(job.id)) { leaveKind(kind, job.id); renderKinds(); return; }
+    actionSeq++;
+    if (kind === 'tts') lastTts = lastTts.filter((j) => j.id !== job.id); else lastStt = lastStt.filter((j) => j.id !== job.id);
+    renderKinds();
+    fetch(`/api/jobs/${job.id}/remove`, { method: 'POST' }).then(() => { actionSeq++; poll(); });
+  };
+  parent.appendChild(hide);
+}
+
+function openFolder(sub) {
+  const b = el('button', 'btn', 'Mở thư mục');
+  b.type = 'button';
+  b.onclick = () => fetch('/api/open-output', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub }) });
+  return b;
+}
+
+function fileLink(text, href, cls) {
+  const a = el('a', 'btn ' + (cls || ''), text);
+  a.href = href;
+  return a;
+}
+
+// ===================== Text to Speech =====================
+const TTS = { lang: 'vi', voice: null };
+const ttsMax = () => (info && info.ttsMaxChars) || 60000;
+
+function ttsCount() {
+  const n = $('ttsText').value.length;
+  $('ttsCount').textContent = `${n.toLocaleString('vi-VN')} / ${ttsMax().toLocaleString('vi-VN')} ký tự`;
+  $('ttsCount').classList.toggle('over', n > ttsMax());
+}
+
+// Phụ đề .srt/.vtt: bỏ số thứ tự, mốc thời gian và thẻ định dạng, chỉ giữ lời
+function plainText(name, text) {
+  if (!/\.(srt|vtt)$/i.test(name)) return text;
+  return text.replace(/^WEBVTT.*$/m, '').split(/\r?\n/)
+    .filter((l) => l.trim() && !/^\d+$/.test(l.trim()) && !/-->/.test(l))
+    .map((l) => l.replace(/<[^>]+>/g, '')).join('\n');
+}
+
+async function ttsLoadFile(file) {
+  setMsg('ttsMsg', '');
+  const ext = file.name.split('.').pop().toLowerCase();
+  let text;
+  net(1);
+  try {
+    if (ext === 'docx') {
+      const r = await fetch('/api/extract-text?name=' + encodeURIComponent(file.name), { method: 'PUT', body: file });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      text = d.text;
+    } else if (['txt', 'md', 'srt', 'vtt', 'csv', 'text'].includes(ext)) {
+      text = plainText(file.name, await file.text());
+    } else {
+      throw new Error('Chưa đọc được loại file này. Hãy dùng .txt, .md, .docx, .srt hoặc .vtt.');
+    }
+  } catch (e) {
+    setMsg('ttsMsg', e.message || 'Không đọc được file này.');
+    net(-1);
+    return;
+  }
+  net(-1);
+  $('ttsText').value = text.trim();
+  ttsCount();
+  if (!text.trim()) setMsg('ttsMsg', 'File này không có chữ nào.');
+  else if (text.length > ttsMax()) setMsg('ttsMsg', `Văn bản dài quá ${ttsMax().toLocaleString('vi-VN')} ký tự, hãy cắt bớt trước khi đọc.`);
+}
+
+function ttsFill() {
+  const box = $('ttsLangs');
+  if (box.dataset.ready || !targets.length || !allVoices) return;
+  box.dataset.ready = '1';
+  box.textContent = '';
+  targets.forEach((t) => {
+    const b = el('button', 'lang');
+    b.type = 'button';
+    b.dataset.id = t.id;
+    b.setAttribute('role', 'radio');
+    const n = allVoices.filter((v) => voiceGroup(v, t.id)).length;
+    b.append(el('b', '', t.label[0].toUpperCase() + t.label.slice(1)), el('small', '', `${NATIVE[t.id] || ''} · ${n} giọng`));
+    b.onclick = () => ttsSetLang(t.id);
+    box.appendChild(b);
+  });
+  const s = saved('tts.lang');
+  ttsSetLang(s && targets.some((t) => t.id === s) ? s : 'vi');
+}
+
+function ttsSetLang(lang) {
+  TTS.lang = lang;
+  save('tts.lang', lang);
+  $('ttsLangs').querySelectorAll('.lang').forEach((b) => {
+    b.classList.toggle('on', b.dataset.id === lang);
+    b.setAttribute('aria-checked', b.dataset.id === lang);
+  });
+  ttsRenderVoices();
+}
+
+function ttsPick(id, label) {
+  TTS.voice = id;
+  save('tts.voice.' + TTS.lang, id);
+  $('voiceNowTts').textContent = 'Đang chọn: ' + label;
+  $('ttsVoices').querySelectorAll('.voice').forEach((r) => r.classList.toggle('on', r.dataset.id === id));
+}
+
+function ttsRenderVoices() {
+  const lang = TTS.lang;
+  const box = $('ttsVoices');
+  stopSample();
+  box.textContent = '';
+  $('ttsChips').textContent = '';
+  const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, lang) })).filter((v) => v.shown);
+  [...list].sort((a, b) => groupRank(a.shown) - groupRank(b.shown)).reduce((group, v) => {
+    if (v.shown !== group) box.appendChild(el('h3', '', v.shown));
+    const row = el('label', 'voice');
+    row.dataset.id = v.id;
+    row.dataset.tag = v.tag;
+    const radio = el('input');
+    radio.type = 'radio';
+    radio.name = 'ttsVoicePick';
+    radio.onchange = () => ttsPick(v.id, v.label);
+    const who = el('span', 'who');
+    who.append(el('b', '', v.label), el('small', '', v.tag));
+    const play = el('button', 'play', 'Nghe thử');
+    play.type = 'button';
+    play.onclick = (e) => { e.preventDefault(); playSample(v.id, play, lang); };
+    row.append(radio, who, play, el('i', 'vbar'));
+    box.appendChild(row);
+    return v.shown;
+  }, null);
+  FILTERS.filter(([, test]) => list.some((v) => test(v.tag))).forEach(([label, test], i) => {
+    const chip = el('button', 'chip' + (i ? '' : ' on'), label);
+    chip.type = 'button';
+    chip.onclick = () => filterVoices(test, chip, box, $('ttsChips'));
+    $('ttsChips').appendChild(chip);
+  });
+  const s = saved('tts.voice.' + lang);
+  const chosen = list.find((v) => v.id === s)
+    || (DEFAULT_VOICES[lang] || []).map((id) => list.find((v) => v.id === id)).find(Boolean) || list[0];
+  ttsPick(chosen.id, chosen.label);
+  const row = box.querySelector(`[data-id="${chosen.id}"]`);
+  row.querySelector('input').checked = true;
+  box.scrollTop = row.offsetTop - box.offsetTop - 28;
+  $('ttsVoiceNote').textContent = 'Bấm Nghe thử để so sánh các giọng.'
+    + (lang === 'vi' && !vieneuReady ? ' Giọng VieNeu tải thêm 0,5 GB ở lần dùng đầu, sau đó đọc ngay trên máy, không cần mạng.' : '')
+    + (lang !== 'vi' ? ' Giọng đa ngôn ngữ đọc được mọi tiếng nhưng có thể hơi lơ lớ.' : '');
+}
+
+function ttsShowTune() {
+  $('ttsSpeedVal').textContent = Number($('ttsSpeed').value).toFixed(2).replace('.', ',') + '×';
+  const p = Number($('ttsPitch').value);
+  $('ttsPitchVal').textContent = p === 0 ? 'Bình thường' : (p > 0 ? '+' : '−') + Math.abs(p) + (p > 0 ? ' (cao hơn)' : ' (trầm hơn)');
+}
+
+async function ttsGo() {
+  const text = $('ttsText').value.trim();
+  setMsg('ttsMsg', '');
+  if (!text) { setMsg('ttsMsg', 'Hãy nhập hoặc dán văn bản cần đọc.'); $('ttsText').focus(); return; }
+  if (!TTS.voice) return;
+  $('ttsGo').disabled = true;
+  net(1);
+  try {
+    const r = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice: TTS.voice, lang: TTS.lang, speed: Number($('ttsSpeed').value), pitch: Number($('ttsPitch').value) }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      actionSeq++;
+      lastTts = [...lastTts.filter((j) => j.id !== d.id), d];
+      renderKinds();
+      poll();
+    } else {
+      setMsg('ttsMsg', d.error);
+    }
+  } catch {
+    setMsg('ttsMsg', 'Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  }
+  net(-1);
+  $('ttsGo').disabled = false;
+}
+
+function finishTts(v, job) {
+  const audio = el('audio');
+  audio.controls = true;
+  audio.preload = 'metadata';
+  audio.src = `/van-ban/${job.id}/audio`;
+  const row = el('div', 'actions');
+  row.append(fileLink('Tải file .mp3', `/van-ban/${job.id}/audio?tai=1`, 'primary'), openFolder('text-to-speech'));
+  addRemoveKind(row, 'tts', job);
+  v.root.append(audio, row);
+}
+
+$('ttsText').addEventListener('input', ttsCount);
+$('ttsFile').addEventListener('change', (e) => { if (e.target.files[0]) ttsLoadFile(e.target.files[0]); e.target.value = ''; });
+$('ttsClear').addEventListener('click', () => { $('ttsText').value = ''; setMsg('ttsMsg', ''); ttsCount(); $('ttsText').focus(); });
+$('ttsPaste').addEventListener('click', async () => {
+  try {
+    $('ttsText').value = (await navigator.clipboard.readText()).trim();
+    ttsCount();
+    setMsg('ttsMsg', '');
+  } catch {
+    setMsg('ttsMsg', 'Trình duyệt không cho đọc clipboard. Hãy bấm vào ô văn bản rồi nhấn Ctrl+V.');
+  }
+});
+$('ttsText').addEventListener('dragover', (e) => e.preventDefault());
+$('ttsText').addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) ttsLoadFile(e.dataTransfer.files[0]); });
+['ttsSpeed', 'ttsPitch'].forEach((k) => {
+  const s = saved(k);
+  if (s !== null) $(k).value = s;
+  $(k).addEventListener('input', ttsShowTune);
+  $(k).addEventListener('change', () => save(k, $(k).value));
+});
+$('ttsGo').addEventListener('click', ttsGo);
+ttsShowTune();
+ttsCount();
+
+// ===================== Speech to Text =====================
+function fillSttLangs(list) {
+  const sel = $('sttTarget');
+  if (sel.dataset.ready || !list) return;
+  sel.dataset.ready = '1';
+  list.forEach((l) => {
+    const o = el('option', '', l.label[0].toUpperCase() + l.label.slice(1));
+    o.value = l.id;
+    sel.appendChild(o);
+  });
+  const s = saved('stt.target');
+  sel.value = s && list.some((l) => l.id === s) ? s : 'vi';
+}
+
+function sttOptions() {
+  const o = { model: $('sttModel').value, language: $('sttLanguage').value };
+  if ($('sttTranslate').checked) {
+    Object.assign(o, { translate: '1', target: $('sttTarget').value, provider: $('provider').value, aiModel: $('aiModel').value });
+  }
+  return o;
+}
+
+function adoptStt(key, job) {
+  const v = KV.stt.views.get(key);
+  pendingStt.delete(key);
+  KV.stt.views.delete(key);
+  if (v) { v.id = job.id; KV.stt.views.set(job.id, v); }
+  actionSeq++;
+  lastStt = [...lastStt.filter((j) => j.id !== job.id), job];
+  renderKinds();
+  poll();
+}
+
+function sttSend(file) {
+  setMsg('sttMsg', '');
+  const key = 'up' + Math.random();
+  const job = { id: key, kind: 'stt', name: file.name, status: 'uploading', stage: 'Đang nạp file…', pct: 0 };
+  pendingStt.set(key, job);
+  renderKinds();
+  net(1);
+  const x = new XMLHttpRequest();
+  job.abort = () => x.abort();
+  x.open('PUT', '/api/stt/upload?' + new URLSearchParams({ name: file.name, ...sttOptions() }));
+  x.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      job.pct = e.loaded / e.total * 100;
+      if (job.pct >= 100) { job.busy = true; job.stage = 'Đang lưu file vào app…'; }
+      renderKinds();
+    }
+  };
+  const fail = (msg) => { job.status = 'error'; job.error = msg; renderKinds(); };
+  x.onloadend = () => net(-1);
+  x.onload = () => {
+    if (x.status === 200) { adoptStt(key, JSON.parse(x.responseText)); return; }
+    let msg = 'Không nạp được file.';
+    try { msg = JSON.parse(x.responseText).error || msg; } catch {}
+    fail(msg);
+  };
+  x.onerror = () => fail('Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  x.send(file);
+}
+
+async function sttSendLinks(e) {
+  e.preventDefault();
+  const text = $('sttLink').value.trim();
+  setMsg('sttMsg', '');
+  if (!text) { setMsg('sttMsg', 'Hãy dán link âm thanh hoặc video vào ô trên.'); return; }
+  const urls = text.match(/https?:\/\/\S+/g) || [text];
+  $('sttLink').value = '';
+  for (const url of urls) {
+    const key = 'up' + Math.random();
+    let name = url;
+    try { name = new URL(url).hostname; } catch {}
+    pendingStt.set(key, { id: key, kind: 'stt', name, status: 'uploading', stage: 'Đang gửi link…', pct: 0, busy: true });
+    renderKinds();
+    net(1);
+    let problem = null;
+    try {
+      const r = await fetch('/api/stt/link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, ...sttOptions() }),
+      });
+      const d = await r.json();
+      if (r.ok) adoptStt(key, d); else problem = d.error;
+    } catch {
+      problem = 'Mất kết nối với app. Hãy mở lại app rồi thử lại.';
+    }
+    net(-1);
+    if (problem) {
+      pendingStt.delete(key);
+      leaveKind('stt', key);
+      renderKinds();
+      $('sttLink').value = text;
+      setMsg('sttMsg', problem);
+      return;
+    }
+  }
+}
+
+function stamp(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor(s / 60) % 60).padStart(h ? 2 : 1, '0');
+  return (h ? h + ':' : '') + mm + ':' + String(s % 60).padStart(2, '0');
+}
+
+async function finishStt(v, job) {
+  const holder = el('div');
+  v.root.appendChild(holder);
+  let data;
+  try {
+    const r = await fetch('/api/stt/' + job.id);
+    if (!r.ok) throw new Error();
+    data = await r.json();
+  } catch {
+    holder.append(el('p', 'info-line', 'Không tải được kết quả. Hãy mở thư mục để lấy file.'), openFolder('speech-to-text'));
+    return;
+  }
+  const translated = data.segments.some((s) => s.translation);
+  let mode = translated ? 'both' : 'orig';
+  let stamps = saved('stt.stamps') !== '0';
+  const list = el('div', 'segs');
+
+  const text = () => data.segments.map((s) => {
+    const parts = [];
+    if (mode !== 'trans') parts.push(s.text);
+    if (translated && mode !== 'orig') parts.push(s.translation || '');
+    return (stamps ? `[${stamp(s.start)}] ` : '') + parts.join('\n' + (stamps ? '        ' : ''));
+  }).join('\n');
+
+  const paint = () => {
+    list.textContent = '';
+    data.segments.forEach((s) => {
+      const row = el('div', 'seg');
+      if (stamps) row.appendChild(el('span', 'ts', stamp(s.start)));
+      const body = el('div', 'txt');
+      if (mode !== 'trans') body.appendChild(el('p', '', s.text));
+      if (translated && mode !== 'orig') body.appendChild(el('p', mode === 'both' ? 'tr' : '', s.translation || ''));
+      row.appendChild(body);
+      list.appendChild(row);
+    });
+  };
+
+  const tools = el('div', 'actions');
+  if (translated) {
+    const chips = el('div', 'chips');
+    chips.style.margin = '0';
+    [['both', 'Song song'], ['orig', 'Bản gốc'], ['trans', 'Bản dịch']].forEach(([m, label]) => {
+      const c = el('button', 'chip' + (m === mode ? ' on' : ''), label);
+      c.type = 'button';
+      c.onclick = () => {
+        mode = m;
+        chips.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c));
+        paint();
+      };
+      chips.appendChild(c);
+    });
+    tools.appendChild(chips);
+  }
+  const stampBtn = el('button', 'btn toggle');
+  stampBtn.type = 'button';
+  const paintStamp = () => {
+    stampBtn.textContent = stamps ? 'Mốc thời gian: Bật' : 'Mốc thời gian: Tắt';
+    stampBtn.classList.toggle('on', stamps);
+    stampBtn.setAttribute('aria-pressed', stamps);
+  };
+  stampBtn.onclick = () => { stamps = !stamps; save('stt.stamps', stamps ? '1' : '0'); paintStamp(); paint(); };
+  paintStamp();
+  const copy = el('button', 'btn', 'Sao chép văn bản');
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(text()); copy.textContent = 'Đã chép'; }
+    catch { copy.textContent = 'Không chép được'; }
+    setTimeout(() => { copy.textContent = 'Sao chép văn bản'; }, 1500);
+  };
+  tools.append(stampBtn, copy);
+
+  const dl = el('div', 'actions');
+  const f = job.files;
+  dl.append(fileLink('Tải .txt', `/van-ban/${job.id}/txt?tai=1`, 'primary'), fileLink('Tải .srt', `/van-ban/${job.id}/srt?tai=1`));
+  if (f['txt-dich']) {
+    dl.append(fileLink('Tải bản dịch .txt', `/van-ban/${job.id}/txt-dich?tai=1`), fileLink('Tải bản dịch .srt', `/van-ban/${job.id}/srt-dich?tai=1`));
+  }
+  dl.append(openFolder('speech-to-text'));
+  addRemoveKind(dl, 'stt', job);
+  paint();
+  holder.append(tools, list, dl);
+}
+
+// Dịch: bật mới hiện các ô dịch vụ AI, model và key
+function showTrans() { $('sttTransBox').hidden = !$('sttTranslate').checked; }
+$('sttLanguage').innerHTML = $('language').innerHTML;
+if (saved('stt.language') !== null) $('sttLanguage').value = saved('stt.language');
+$('sttTranslate').checked = saved('stt.translate') === '1';
+showTrans();
+$('sttTranslate').addEventListener('change', () => { save('stt.translate', $('sttTranslate').checked ? '1' : '0'); showTrans(); });
+$('sttLanguage').addEventListener('change', () => save('stt.language', $('sttLanguage').value));
+$('sttModel').addEventListener('change', () => save('sttModel', $('sttModel').value));
+$('sttTarget').addEventListener('change', () => save('stt.target', $('sttTarget').value));
+$('sttProvider').addEventListener('change', () => {
+  $('provider').value = $('sttProvider').value;
+  $('provider').dispatchEvent(new Event('change'));
+});
+$('sttAiModel').addEventListener('change', () => {
+  $('aiModel').value = $('sttAiModel').value;
+  $('aiModel').dispatchEvent(new Event('change'));
+});
+$('sttKeyForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('sttKeyMsg');
+  msg.textContent = 'Đang kiểm tra key với máy chủ AI…';
+  $('sttKeySave').disabled = true;
+  try {
+    const r = await fetch('/api/key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: $('provider').value, key: $('sttApiKey').value }),
+    });
+    const d = await r.json();
+    if (r.ok) { $('sttApiKey').value = ''; msg.textContent = 'Key chỉ lưu trên máy này.'; await poll(); }
+    else msg.textContent = d.error;
+  } catch {
+    msg.textContent = 'Mất kết nối với app.';
+  }
+  $('sttKeySave').disabled = false;
+});
+$('sttLinkForm').addEventListener('submit', sttSendLinks);
+const sttZone = $('sttDrop');
+$('sttFile').addEventListener('change', (e) => { [...e.target.files].forEach(sttSend); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((t) => sttZone.addEventListener(t, (e) => { e.preventDefault(); sttZone.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => sttZone.addEventListener(t, (e) => { e.preventDefault(); sttZone.classList.remove('over'); }));
+sttZone.addEventListener('drop', (e) => [...e.dataTransfer.files].forEach(sttSend));
+sttZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('sttFile').click(); } });
+
+showPage(location.hash.slice(1) || saved('page') || 'dub');
+
+function tick() {
+  poll().finally(() => {
+    const active = pending.size || pendingStt.size || allJobs.some((j) => j.status === 'queued' || j.status === 'running');
+    setTimeout(tick, active ? 400 : 1500);
+  });
+}
+tick();
+</script>
+</body>
+</html>

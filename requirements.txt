@@ -1,0 +1,25 @@
+# Thư viện chạy app Lồng Tiếng (cài bằng: pip install -r requirements.txt)
+# Python 3.10 - 3.13, Windows 64-bit
+flask>=3.0
+faster-whisper>=1.1
+edge-tts>=7.0
+yt-dlp
+anthropic>=0.40
+openai>=1.50
+google-genai>=1.0
+httpx
+huggingface_hub
+tqdm
+numpy
+certifi
+# faster-whisper 1.2.1 chưa chạy được với av 19 (lỗi "metadata_errors"), phải giữ av 18
+av>=18.1,<19
+pillow
+pystray
+
+# Phụ thuộc nhẹ của giọng VieNeu (chính gói `vieneu` cài riêng bằng --no-deps, xem cai-dat.bat / README)
+onnxruntime
+sea-g2p
+soundfile
+soxr
+kaldi-native-fbank
