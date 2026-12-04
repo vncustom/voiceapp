@@ -1562,7 +1562,9 @@ function finishTts(v, job) {
   audio.preload = 'metadata';
   audio.src = `/van-ban/${job.id}/audio`;
   const row = el('div', 'actions');
-  row.append(fileLink('Tải file .mp3', `/van-ban/${job.id}/audio?tai=1`, 'primary'), openFolder('text-to-speech'));
+  row.append(fileLink('Tải file .mp3', `/van-ban/${job.id}/audio?tai=1`, 'primary'));
+  if (job.files && job.files.srt) row.append(fileLink('Tải .srt', `/van-ban/${job.id}/srt?tai=1`));
+  row.append(openFolder('text-to-speech'));
   addRemoveKind(row, 'tts', job);
   v.root.append(audio, row);
 }

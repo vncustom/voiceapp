@@ -627,10 +627,12 @@ def tts_worker():
                 dubber.fetch_vieneu(on_model)
             folder = OUT / TTS_DIR
             folder.mkdir(parents=True, exist_ok=True)
-            stem = free_stem(folder, time.strftime('%Y%m%d-%H%M%S') + '_' + voice['label'].replace(' ', ''), ('.mp3',))
+            stem = free_stem(folder, time.strftime('%Y%m%d-%H%M%S') + '_' + voice['label'].replace(' ', ''),
+                             ('.mp3', '.srt'))
             seconds = dubber.speak_text(opts['text'], voice, opts['speed'], opts['pitch'], job['_folder'],
                                         folder / f'{stem}.mp3', report)
-            job.update(status='done', pct=100, stage='Hoàn tất', files={'audio': f'{TTS_DIR}/{stem}.mp3'},
+            job.update(status='done', pct=100, stage='Hoàn tất',
+                       files={'audio': f'{TTS_DIR}/{stem}.mp3', 'srt': f'{TTS_DIR}/{stem}.srt'},
                        stats={'seconds': seconds, 'chars': len(opts['text']), 'voice': voice['label'],
                               'took': round(time.time() - job['started'])})
         except dubber.Cancelled:

@@ -73,7 +73,7 @@ Thêm tham số `--khong-mo-trinh-duyet` nếu không muốn tự mở trình du
 1. Gõ hoặc dán văn bản, hoặc bấm *Tải file văn bản* (.txt, .md, .docx, .srt, .vtt; kéo thả vào ô văn bản cũng được). File phụ đề được bỏ số thứ tự và mốc thời gian, chỉ đọc lời.
 2. Chọn **ngôn ngữ** rồi **giọng đọc**.
 3. Chỉnh **tốc độ** (0,5 – 2 lần) và **cao độ** (±10 nấc) bên phải, bấm **Đọc văn bản**.
-4. Nghe ngay trên trang, tải file `.mp3`. Văn bản tối đa 60.000 ký tự; văn bản dài được chia thành các đoạn nhỏ rồi ghép lại.
+4. Nghe ngay trên trang, tải file `.mp3` và phụ đề `.srt` đi kèm (mốc thời gian tính theo độ dài thật của từng đoạn đọc). Văn bản tối đa 60.000 ký tự; văn bản dài được chia thành các đoạn nhỏ rồi ghép lại.
 
 Giọng Microsoft chỉnh tốc độ và cao độ ngay lúc đọc (tự nhiên hơn); giọng VieNeu được chỉnh sau bằng ffmpeg. Không cần API key.
 

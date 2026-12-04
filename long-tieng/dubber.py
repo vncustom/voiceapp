@@ -720,6 +720,7 @@ def shorten_lines(cues, clips, total, ai, voice, path_for, report):
 # ---------- Text to Speech: đọc văn bản dài thành một file âm thanh ----------
 TTS_CHUNK = 450          # ký tự mỗi đoạn gửi cho giọng đọc: đoạn ngắn thì dịch vụ ít lỗi và báo tiến độ mượt hơn
 TTS_MAX_CHARS = 60000
+SUBTITLE_LINE = 90       # ký tự tối đa mỗi dòng phụ đề của file .srt đi kèm
 HZ_PER_STEP = 9          # một nấc cao độ (nửa cung) tương đương chừng này Hz với giọng Microsoft
 SENTENCE_SPLIT = re.compile(r'(?<=[.!?…。！？])\s*|\n+')
 
@@ -802,6 +803,19 @@ def speak_text(text, voice, speed, steps, workdir, out, report):
                         '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '128k', str(out)], capture_output=True)
     if r.returncode or not Path(out).exists():
         raise DubError('Không ghép được file âm thanh.')
+    # Phụ đề .srt: các đoạn nối liền nhau nên mốc thời gian là tổng độ dài các đoạn trước; trong một đoạn chia theo số chữ
+    cues, start = [], 0.0
+    for chunk, f in zip(chunks, files):
+        length = probe(f)['duration']
+        lines = chunk_text(chunk, SUBTITLE_LINE) or [chunk]
+        weight = sum(len(x) for x in lines)
+        at = start
+        for x in lines:
+            end = at + length * len(x) / weight
+            cues.append((at, end, x))
+            at = end
+        start += length
+    write_srt(cues, Path(out).with_suffix('.srt'))
     return round(probe(out)['duration'], 1)
 
 
