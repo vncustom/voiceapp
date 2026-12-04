@@ -18,6 +18,8 @@ long-tieng/ket-qua/
 long-tieng/tam/
 # Mô hình VieNeu tải về (~520 MB)
 long-tieng/mo-hinh/
+# Giọng người dùng tự clone (có đoạn ghi âm giọng thật của người khác)
+long-tieng/giong-cua-toi/
 # Thư viện card NVIDIA tải thêm
 long-tieng/thu-vien-card/
 long-tieng/thu-vien-card-tam/

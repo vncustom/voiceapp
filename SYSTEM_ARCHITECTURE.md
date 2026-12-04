@@ -4,12 +4,12 @@ Tài liệu mô tả cách app Lồng Tiếng được tổ chức và dữ li�
 
 ## 1. Tổng quan
 
-App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa ba chức năng: *Lồng tiếng*, *Text to Speech* và *Speech to Text*. Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
+App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa bốn chức năng: *Lồng tiếng*, *Text to Speech*, *Speech to Text* và *Clone giọng*. Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
 
 | Loại việc (`kind`) | Hàng đợi / luồng | Lý do |
 |---|---|---|
 | `dub` (lồng tiếng) và `stt` (chép lời) | `tasks`, **một luồng `worker`** làm lần lượt | Đều chạy Whisper, nặng CPU/GPU nên không chạy song song |
-| `tts` (đọc văn bản) | `tts_tasks`, luồng `tts_worker` riêng | Nhẹ, có hàng riêng để không phải chờ video đang lồng tiếng |
+| `tts` (đọc văn bản) và `clone` (tạo giọng) | `tts_tasks`, luồng `tts_worker` riêng | Nhẹ, có hàng riêng để không phải chờ video đang lồng tiếng |
 
 ```mermaid
 flowchart LR
@@ -72,9 +72,9 @@ flowchart LR
 | [`translator.py`](long-tieng/translator.py) | Dịch nhiều lượt bằng Gemini, Claude hoặc ChatGPT; kiểm tra API key; thông báo lỗi thân thiện. `dub=False` cho chế độ chỉ dịch chữ (Speech to Text); `ALL_LANGS` gồm 15 ngôn ngữ đích |
 | [`downloader.py`](long-tieng/downloader.py) | Tải video hoặc chỉ âm thanh (`audio_only`) từ link bằng yt-dlp, chuẩn hoá link Bilibili, dịch lỗi sang tiếng Việt |
 | [`addons.py`](long-tieng/addons.py) | Phần tải thêm sau cài đặt: thư viện card NVIDIA, bản yt-dlp mới (từ PyPI, kiểm tra SHA-256) |
-| [`vieneu_worker.py`](long-tieng/vieneu_worker.py) | Tiến trình Python riêng đọc giọng VieNeu, nhận file JSON qua dòng lệnh hoặc stdin |
+| [`vieneu_worker.py`](long-tieng/vieneu_worker.py) | Tiến trình Python riêng đọc giọng VieNeu, nhận file JSON qua dòng lệnh hoặc stdin. `--clone` tạo giọng từ đoạn mẫu; giọng là tên có sẵn hoặc `{"file": voice.json}` của giọng clone |
 | [`launcher.pyw`](long-tieng/launcher.pyw) | Điểm vào bản cài đặt: chạy nền, icon khay hệ thống, ghi log vào file, chọn cổng trống |
-| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và ba trang `page-dub`, `page-tts`, `page-stt`, chuyển bằng `#dub`, `#tts`, `#stt` trên địa chỉ |
+| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và bốn trang `page-dub`, `page-tts`, `page-stt`, `page-clone`, chuyển bằng `#dub`, `#tts`, `#stt`, `#clone` trên địa chỉ |
 | `static/giong-mau/` | File mp3 nghe thử cho từng giọng và từng tiếng |
 
 ## 3. Quy trình lồng tiếng
@@ -130,6 +130,17 @@ File .docx được đọc ở máy chủ (`/api/extract-text`, giải nén `wor
 3. Nếu bật dịch và ngôn ngữ nhận diện khác ngôn ngữ đích: `Translator(..., dub=False).translate` (không giới hạn độ dài câu cho vừa lời đọc). Đã đúng ngôn ngữ đích thì bỏ qua bước dịch.
 4. Ghi `ket-qua/speech-to-text/<tên>.txt`, `.srt` và (nếu dịch) `<tên>.<mã ngôn ngữ>.txt`, `.srt`. Các câu giữ trong bộ nhớ (`_segments`) để trang hiển thị qua `GET /api/stt/<id>`.
 
+### Clone giọng
+
+VieNeu v3 Turbo mô tả một giọng bằng hai thứ: `speaker_emb` (vector 192 số, âm sắc) và `codes` (mã âm của đoạn mẫu, cách nói). Giọng có sẵn và giọng clone đều ở dạng này, nên giọng clone đi qua đúng đường đọc của VieNeu ở Text to Speech và Lồng tiếng.
+
+`app.clone_job` → `dubber.clone_voice`:
+
+1. Lần đầu: tải mô hình VieNeu nếu chưa có, rồi bộ clone (`fetch_vieneu_clone`, ~110 MB: `speaker_encoder.onnx`, `denoiser.onnx` ở gốc thư mục mô hình, `moss_audio_tokenizer_encode*` trong `moss/`; xong thì ghi `clone-xong.txt`).
+2. ffmpeg cắt từ giây người dùng chọn, lọc tiếng ù (`highpass`), bỏ lặng đầu và rút quãng lặng dài (`silenceremove`), mono 44,1 kHz, tối đa 12 giây. Còn dưới 3 giây lời nói thì báo lỗi.
+3. `vieneu_worker.py --clone`: `encode_reference` (khử ồn nếu bật; thư viện chỉ dùng 8 giây đầu) → ghi `voice.json`, rồi đọc câu mẫu bằng giọng mới.
+4. Lưu vào `giong-cua-toi/my-xxxxxxxx/`: `voice.json` (emb, codes, tên, tag, thời điểm tạo), `mau.mp3` (nghe thử), `mau-goc.wav` (đoạn mẫu đã làm sạch). `dubber.VOICES` thêm giọng vào nhóm *Giọng của tôi*; trang thấy danh sách giọng đổi thì vẽ lại các ô chọn giọng.
+
 ## 4. API của máy chủ
 
 | Phương thức và đường dẫn | Chức năng |
@@ -137,6 +148,8 @@ File .docx được đọc ở máy chủ (`/api/extract-text`, giải nén `wor
 | `GET /` | Trang giao diện |
 | `GET /api/status` | Trạng thái chung: phiên bản, thiết bị, danh sách giọng, model, ngôn ngữ đích (`targets` cho lồng tiếng và Text to Speech, `sttLangs` cho dịch của Speech to Text), mọi việc đang có (có trường `kind`) |
 | `POST /api/tts` | Tạo việc đọc văn bản: `text`, `voice`, `lang`, `speed` (0,5–2), `pitch` (−10…10) |
+| `PUT /api/clone?...` | Tải đoạn mẫu lên (luồng nhị phân) và tạo việc clone: `name`, `label`, `gender` (Nữ/Nam), `region` (miền Bắc/Trung/Nam), `start` (giây), `denoise`, `consent=1` |
+| `POST /api/voices/<id>/remove` | Xoá một giọng clone (giọng có sẵn trả 404) |
 | `PUT /api/extract-text?name=` | Lấy chữ từ file .docx (và các file văn bản khác) |
 | `PUT /api/stt/upload?...` | Tải file âm thanh/video lên để chép lời; tuỳ chọn trong query: `model`, `language`, `translate`, `target`, `provider`, `aiModel` |
 | `POST /api/stt/link` | Chép lời từ link |
@@ -175,7 +188,8 @@ queued ──► running ──► done
 | `long-tieng/ket-qua/text-to-speech/` | File `.mp3` của Text to Speech (tên theo ngày giờ và giọng) | Không |
 | `long-tieng/ket-qua/speech-to-text/` | File `.txt`, `.srt` của Speech to Text, kèm bản dịch | Không |
 | `long-tieng/tam/<id>/` | Thư mục làm việc tạm; xoá khi xong và khi mở app | Không |
-| `long-tieng/mo-hinh/vieneu/` | Mô hình VieNeu (~520 MB), có `xong.txt` khi tải đủ | Không |
+| `long-tieng/mo-hinh/vieneu/` | Mô hình VieNeu (~520 MB), có `xong.txt` khi tải đủ; thêm bộ clone (~110 MB) và `clone-xong.txt` sau lần clone đầu | Không |
+| `long-tieng/giong-cua-toi/` | Giọng clone, mỗi giọng một thư mục `my-…` | Không |
 | `~/.cache/huggingface/` | Mô hình Whisper (nơi `HF_HOME` trỏ tới) | Ngoài dự án |
 | `long-tieng/static/giong-mau/` | Giọng mẫu đóng sẵn | Có |
 

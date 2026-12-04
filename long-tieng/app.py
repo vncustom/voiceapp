@@ -191,11 +191,13 @@ def status():
         'device': device['name'],
         'gpu': {**addons.gpu, 'card': device['card'], 'ready': dubber.gpu_libs_ready()},
         'vieneuReady': dubber.vieneu_ready(),
+        'clone': {'available': dubber.clone_available(), 'ready': dubber.vieneu_ready() and dubber.clone_ready()},
         'keys': {p: bool(load_config().get('keys', {}).get(p)) for p in translator.MODELS},
         'aiModels': {p: [{'id': m, 'label': t} for m, t in v] for p, v in translator.MODELS.items()},
         'models': [{'id': k, 'label': v[0], 'size': v[2], 'cached': model_cached(v[1])} for k, v in MODELS.items()],
         'voices': [{'id': k, 'label': v['label'], 'tag': v['tag'], 'group': v['group'], 'lang': v['lang'],
-                    'multi': bool(v.get('multi')), 'engine': v['engine']} for k, v in dubber.VOICES.items()],
+                    'multi': bool(v.get('multi')), 'engine': v['engine'], 'custom': bool(v.get('custom')),
+                    'created': v.get('created')} for k, v in list(dubber.VOICES.items())],
         'targets': [{'id': k, 'label': v['label'], 'group': dubber.NATIVE_GROUPS[k]} for k, v in translator.LANGS.items()],
         'sttLangs': [{'id': k, 'label': v['label']} for k, v in translator.ALL_LANGS.items()],
         'ttsMaxChars': dubber.TTS_MAX_CHARS,
@@ -279,7 +281,7 @@ def add_job(job_id, name, folder, path, settings, url=None, kind='dub'):
     }
     with lock:
         jobs[job_id] = job
-    (tts_tasks if kind == 'tts' else tasks).put(job_id)
+    (tts_tasks if kind in ('tts', 'clone') else tasks).put(job_id)
     return jsonify(public(job))
 
 
@@ -330,6 +332,61 @@ def add_tts():
     first = re.sub(r'\s+', ' ', opts['text'])
     name = first[:48] + ('…' if len(first) > 48 else '')
     return add_job(job_id, name, folder, None, {'_opts': opts}, kind='tts')
+
+
+# ---------- Clone giọng ----------
+CLONE_GENDERS = ('Nữ', 'Nam')
+CLONE_REGIONS = ('miền Bắc', 'miền Trung', 'miền Nam')
+
+
+@app.put('/api/clone')
+def add_clone():
+    """Nhận đoạn âm thanh mẫu (luồng nhị phân), tuỳ chọn trong query: label, gender, region, start, denoise."""
+    if not dubber.clone_available():
+        return jsonify(error='Máy này chưa có giọng VieNeu nên chưa clone giọng được.'), 400
+    get = lambda k, d='': str(request.args.get(k, d)).strip()  # noqa: E731
+    name = Path(get('name', 'mau.wav')).name
+    ext = Path(name).suffix.lower()
+    label = re.sub(r'\s+', ' ', get('label'))
+    if ext not in MEDIA_EXT:
+        return jsonify(error='Định dạng này chưa hỗ trợ. Hãy chọn file âm thanh như MP3, WAV, M4A.'), 400
+    if not label or len(label) > 40 or not re.search(r'\w', label):
+        return jsonify(error='Hãy đặt tên cho giọng, tối đa 40 ký tự.'), 400
+    if get('gender') not in CLONE_GENDERS or get('region') not in CLONE_REGIONS or get('consent') != '1':
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    try:
+        start = min(3600.0, max(0.0, float(get('start', 0) or 0)))
+    except ValueError:
+        return jsonify(error='Giây bắt đầu phải là một con số.'), 400
+    opts = {'label': label, 'tag': f"{get('gender')} · {get('region')} · giọng clone", 'start': start,
+            'denoise': get('denoise', '1') == '1'}
+    job_id, folder = new_folder()
+    return add_job(job_id, label, folder, save_stream(folder, ext), {'_opts': opts}, kind='clone')
+
+
+@app.post('/api/voices/<voice_id>/remove')
+def remove_voice(voice_id):
+    if not dubber.remove_custom_voice(voice_id):
+        abort(404)
+    return jsonify(ok=True)
+
+
+def clone_job(job, report):
+    opts = job['_opts']
+    downloads = []
+    if not dubber.vieneu_ready():
+        downloads.append((dubber.fetch_vieneu, 'mô hình giọng đọc'))
+    if not dubber.clone_ready():
+        downloads.append((dubber.fetch_vieneu_clone, 'bộ clone giọng'))
+    for fetch, label in downloads:
+        def on_model(done, total, label=label):
+            report(f'Lần đầu dùng, đang tải {label}: {gb(done)} / {gb(total)} GB…' if total
+                   else f'Lần đầu dùng, đang tải {label}…', (done / total if total else 0) * 8)
+        fetch(on_model)
+    voice_id = dubber.clone_voice(job['_input'], job['_folder'], opts['label'], opts['tag'], opts['start'],
+                                  opts['denoise'], report)
+    job.update(status='done', pct=100, stage='Hoàn tất',
+               stats={'voice': voice_id, 'label': opts['label'], 'took': round(time.time() - job['started'])})
 
 
 @app.put('/api/extract-text')
@@ -618,8 +675,13 @@ def tts_worker():
             job['pct'] = round(pct, 1)
 
         try:
+            if job['kind'] == 'clone':
+                clone_job(job, report)
+                continue  # finally vẫn chạy: dọn thư mục tạm
             opts = job['_opts']
-            voice = dubber.VOICES[opts['voice']]
+            voice = dubber.VOICES.get(opts['voice'])
+            if not voice:
+                raise dubber.DubError('Giọng này vừa bị xoá. Hãy chọn giọng khác rồi đọc lại.')
             if voice['engine'] == 'vieneu' and not dubber.vieneu_ready():
                 def on_model(done, total):
                     report(f'Lần đầu dùng, đang tải mô hình giọng đọc: {gb(done)} / {gb(total)} GB…' if total
@@ -693,7 +755,7 @@ def worker():
             downloads = []
             if not model_cached(repo):
                 downloads.append(('mô hình nghe', lambda report: dubber.fetch_model(repo, report)))
-            if (job['kind'] == 'dub' and dubber.VOICES[job['_opts']['voice']]['engine'] == 'vieneu'
+            if (job['kind'] == 'dub' and dubber.VOICES.get(job['_opts']['voice'], {}).get('engine') == 'vieneu'
                     and not dubber.vieneu_ready()):
                 downloads.append(('mô hình giọng đọc', dubber.fetch_vieneu))
             for label, fetch in downloads:

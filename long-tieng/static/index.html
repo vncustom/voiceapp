@@ -98,7 +98,15 @@
   .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
   .drop strong { display: block; font-weight: 600; }
   .drop span { color: var(--muted); font-size: 13px; }
-  #file, #sttFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #file, #sttFile, #cloneFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .opt label.check, .opt label.switch { justify-content: flex-start; color: var(--fg); font-size: 14px; margin: 0; }
+  label.check { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; line-height: 1.4; }
+  label.check input { accent-color: var(--accent); margin: 2px 0 0; flex: none; width: 16px; height: 16px; }
+  #clonePicked audio { margin-top: 14px; }
+  #myVoices { display: grid; gap: 2px; margin: 0 -8px; }
+  #myVoices .voice { cursor: default; }
+  #myVoices button.link { margin-left: 2px; }
+  #cloneRec.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
   .btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent;
          color: var(--fg); cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap;
@@ -262,6 +270,10 @@
   <button class="nav" type="button" data-page="stt" aria-current="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
     <span><b>Speech to Text</b><small>Giọng nói thành văn bản</small></span>
+  </button>
+  <button class="nav" type="button" data-page="clone" aria-current="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8.5v7M21 10.5v3M15.5 10.5v3"/></svg>
+    <span><b>Clone giọng</b><small>Tạo giọng từ file mẫu</small></span>
   </button>
   <div class="side-foot">
     <span id="hint">Đang kết nối…</span>
@@ -500,6 +512,67 @@
           </details>
           <p class="note">Dùng chung dịch vụ AI và API key với trang Lồng tiếng. Bản dịch lưu thành file riêng, không ghi đè bản gốc.</p>
         </div>
+      </section>
+    </aside>
+  </div>
+  </section>
+
+  <!-- ================= Clone giọng ================= -->
+  <section class="page" id="page-clone" hidden>
+  <header>
+    <div>
+      <h1>Clone giọng</h1>
+      <p class="sub">Tải lên hoặc ghi âm một đoạn giọng nói ngắn, app tạo giọng mới đọc được tiếng Việt. Giọng clone dùng ngay ở Text to Speech và Lồng tiếng, chạy hoàn toàn trên máy.</p>
+    </div>
+  </header>
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Đoạn giọng mẫu</h2></div>
+        <label id="cloneDrop" class="drop" tabindex="0">
+          <input type="file" id="cloneFile" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.mp4,.mov,.webm" tabindex="-1">
+          <strong>Kéo thả file giọng nói vào đây</strong>
+          <span>hoặc bấm để chọn file · MP3, WAV, M4A, cả video MP4</span>
+        </label>
+        <div class="or">hoặc</div>
+        <div class="actions" style="margin-top:0">
+          <button class="btn" type="button" id="cloneRec">Ghi âm bằng micro</button>
+          <span id="cloneRecTime" class="muted"></span>
+        </div>
+        <div id="clonePicked" hidden>
+          <audio id="clonePreview" controls preload="metadata"></audio>
+          <p class="note" id="clonePickedName"></p>
+          <div class="opts" style="margin-top:12px">
+            <div class="opt"><label for="cloneStart">Lấy từ giây thứ</label><input type="text" id="cloneStart" inputmode="decimal" value="0"></div>
+            <div class="opt"><div class="lab">&nbsp;</div><button class="btn" type="button" id="cloneUseNow">Lấy từ chỗ đang nghe</button></div>
+          </div>
+        </div>
+        <p class="note">Nên dùng 10 đến 20 giây một người nói, giọng rõ, không nhạc nền, không tiếng vang. App lấy khoảng 8 giây lời nói tính từ giây đã chọn, các quãng lặng dài được bỏ qua.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">2</span>Thông tin giọng</h2></div>
+        <div class="opts">
+          <div class="opt wide"><label for="cloneName">Tên giọng</label><input type="text" id="cloneName" maxlength="40" autocomplete="off" placeholder="Ví dụ: Giọng của Lan"></div>
+          <div class="opt"><label for="cloneGender">Giới tính</label><select id="cloneGender"><option>Nữ</option><option>Nam</option></select></div>
+          <div class="opt"><label for="cloneRegion">Vùng miền</label><select id="cloneRegion"><option>miền Bắc</option><option>miền Trung</option><option>miền Nam</option></select></div>
+          <div class="opt wide"><label class="switch"><input type="checkbox" id="cloneDenoise" checked><span>Khử tiếng ồn trong đoạn mẫu</span></label></div>
+          <div class="opt wide"><label class="check"><input type="checkbox" id="cloneConsent"><span>Đây là giọng của tôi, hoặc tôi được người đó cho phép dùng giọng của họ.</span></label></div>
+        </div>
+        <button class="btn primary go" type="button" id="cloneGo">Tạo giọng</button>
+        <p class="msg" id="cloneMsg" role="alert"></p>
+        <p class="note" id="cloneNote"></p>
+      </section>
+
+      <div id="cloneJobs" class="joblist"></div>
+      <p class="empty" id="cloneEmpty">Giọng vừa tạo sẽ hiện ở đây để nghe thử.</p>
+    </main>
+
+    <aside>
+      <section class="card">
+        <div class="card-head"><h2>Giọng của tôi</h2><span id="myCount" class="muted"></span></div>
+        <div id="myVoices"></div>
+        <p class="note" id="myNote"></p>
       </section>
     </aside>
   </div>
@@ -819,7 +892,7 @@ function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
-setInterval(() => [views, KV.tts.views, KV.stt.views].forEach((map) => map.forEach((v) => {
+setInterval(() => [views, KV.tts.views, KV.stt.views, KV.clone.views].forEach((map) => map.forEach((v) => {
   if (v.status === 'running' && v.started) v.time.textContent = clock(Date.now() / 1000 - v.started);
 })), 1000);
 
@@ -934,7 +1007,12 @@ function filterVoices(test, chip, list = $('voices'), chips = $('chips')) {
 }
 
 function groupRank(group) {
-  return group.startsWith('VieNeu') ? 0 : group.includes('đa ngôn ngữ') ? 2 : 1;
+  return group === 'Giọng của tôi' ? -1 : group.startsWith('VieNeu') ? 0 : group.includes('đa ngôn ngữ') ? 2 : 1;
+}
+
+// Xếp theo nhóm; trong nhóm Giọng của tôi, giọng mới tạo ở trên
+function voiceOrder(a, b) {
+  return groupRank(a.shown) - groupRank(b.shown) || (b.created || 0) - (a.created || 0);
 }
 
 let allVoices = null;
@@ -1001,11 +1079,22 @@ function showChoice() {
   c.append('Sẽ lồng tiếng sang ', el('b', '', t.label), ' bằng giọng ', el('b', '', v.label), '.');
 }
 
+// Danh sách giọng đổi khi vừa clone hoặc xoá giọng: vẽ lại các danh sách chọn giọng
+let voiceSig = '';
 function fillVoices(list) {
-  if (allVoices) return;
+  const sig = list.map((v) => v.id).join();
+  if (sig === voiceSig) return;
+  voiceSig = sig;
   allVoices = list;
   countVoices();
   renderVoices();
+  renderMyVoices();
+  if ($('ttsLangs').dataset.ready) {
+    $('ttsLangs').querySelectorAll('.lang').forEach((b) => {
+      b.querySelector('small').textContent = `${NATIVE[b.dataset.id] || ''} · ${allVoices.filter((v) => voiceGroup(v, b.dataset.id)).length} giọng`;
+    });
+    ttsRenderVoices();
+  }
 }
 
 function renderVoices() {
@@ -1015,7 +1104,7 @@ function renderVoices() {
   box.textContent = '';
   $('chips').textContent = '';
   const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, t) })).filter((v) => v.shown);
-  const sorted = [...list].sort((a, b) => groupRank(a.shown) - groupRank(b.shown));
+  const sorted = [...list].sort(voiceOrder);
   let group = null;
   sorted.forEach((v) => {
     if (v.shown !== group) { group = v.shown; box.appendChild(el('h3', '', group)); }
@@ -1171,7 +1260,9 @@ async function refresh() {
     fillModels(d.models);
     fillTargets(d.targets);
     vieneuReady = d.vieneuReady;
+    cloneInfo = d.clone;
     fillVoices(d.voices);
+    showCloneNote();
     showVoiceNote();
     fillAi(d);
     fillSttLangs(d.sttLangs);
@@ -1186,6 +1277,7 @@ async function refresh() {
       last = of('dub');
       lastTts = of('tts');
       lastStt = of('stt');
+      lastClone = of('clone');
     }
     render();
     renderKinds();
@@ -1231,7 +1323,8 @@ window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
 
 // ===================== Thanh bên: chuyển giữa các trang =====================
-const PAGES = { dub: 'Lồng Tiếng Việt', tts: 'Text to Speech · Lồng Tiếng Việt', stt: 'Speech to Text · Lồng Tiếng Việt' };
+const PAGES = { dub: 'Lồng Tiếng Việt', tts: 'Text to Speech · Lồng Tiếng Việt', stt: 'Speech to Text · Lồng Tiếng Việt',
+  clone: 'Clone giọng · Lồng Tiếng Việt' };
 
 function showPage(name) {
   if (!PAGES[name]) name = 'dub';
@@ -1254,9 +1347,11 @@ window.addEventListener('hashchange', () => showPage(location.hash.slice(1)));
 const KV = {
   tts: { views: new Map(), box: 'ttsJobs', empty: 'ttsEmpty' },
   stt: { views: new Map(), box: 'sttJobs', empty: 'sttEmpty' },
+  clone: { views: new Map(), box: 'cloneJobs', empty: 'cloneEmpty' },
 };
 let lastTts = [];
 let lastStt = [];
+let lastClone = [];
 const pendingStt = new Map();  // file đang gửi lên, máy chủ chưa có trong danh sách
 const LANG_NAMES = { vi: 'tiếng Việt', en: 'tiếng Anh', fr: 'tiếng Pháp', zh: 'tiếng Trung', ja: 'tiếng Nhật', ko: 'tiếng Hàn',
   de: 'tiếng Đức', es: 'tiếng Tây Ban Nha', ru: 'tiếng Nga', th: 'tiếng Thái', pt: 'tiếng Bồ Đào Nha', it: 'tiếng Ý',
@@ -1315,6 +1410,7 @@ function summaryKind(kind, s) {
   if (kind === 'tts') {
     return `Xong trong ${seconds(s.took)} · ${s.chars.toLocaleString('vi-VN')} ký tự · âm thanh dài ${seconds(Math.round(s.seconds))} · giọng ${s.voice}`;
   }
+  if (kind === 'clone') return `Xong trong ${seconds(s.took)} · đã thêm vào nhóm Giọng của tôi. Nghe thử câu mẫu bên dưới.`;
   return `Xong trong ${seconds(s.seconds)} · ${s.lines} câu · nhận ra ${langName(s.language)}`
     + (s.target ? ` · đã dịch sang ${langName(s.target)} (${s.tokens.toLocaleString('vi-VN')} token AI)` : '')
     + (s.skippedTranslation ? ' · file đã là ngôn ngữ cần dịch nên không dịch lại' : '');
@@ -1339,7 +1435,7 @@ function updateKind(kind, job) {
       v.bar.remove();
       v.foot.remove();
       v.time.textContent = '';
-      (kind === 'tts' ? finishTts : finishStt)(v, job);
+      ({ tts: finishTts, stt: finishStt, clone: finishClone })[kind](v, job);
     }
     return;
   }
@@ -1361,7 +1457,7 @@ function updateKind(kind, job) {
 }
 
 function renderKinds() {
-  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()] };
+  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()], clone: lastClone };
   Object.keys(KV).forEach((kind) => {
     const list = sets[kind];
     list.forEach((j) => updateKind(kind, j));
@@ -1376,7 +1472,9 @@ function addRemoveKind(parent, kind, job) {
   hide.onclick = () => {
     if (pendingStt.delete(job.id)) { leaveKind(kind, job.id); renderKinds(); return; }
     actionSeq++;
-    if (kind === 'tts') lastTts = lastTts.filter((j) => j.id !== job.id); else lastStt = lastStt.filter((j) => j.id !== job.id);
+    if (kind === 'tts') lastTts = lastTts.filter((j) => j.id !== job.id);
+    else if (kind === 'clone') lastClone = lastClone.filter((j) => j.id !== job.id);
+    else lastStt = lastStt.filter((j) => j.id !== job.id);
     renderKinds();
     fetch(`/api/jobs/${job.id}/remove`, { method: 'POST' }).then(() => { actionSeq++; poll(); });
   };
@@ -1485,7 +1583,7 @@ function ttsRenderVoices() {
   box.textContent = '';
   $('ttsChips').textContent = '';
   const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, lang) })).filter((v) => v.shown);
-  [...list].sort((a, b) => groupRank(a.shown) - groupRank(b.shown)).reduce((group, v) => {
+  [...list].sort(voiceOrder).reduce((group, v) => {
     if (v.shown !== group) box.appendChild(el('h3', '', v.shown));
     const row = el('label', 'voice');
     row.dataset.id = v.id;
@@ -1827,6 +1925,177 @@ $('sttFile').addEventListener('change', (e) => { [...e.target.files].forEach(stt
 ['dragleave', 'drop'].forEach((t) => sttZone.addEventListener(t, (e) => { e.preventDefault(); sttZone.classList.remove('over'); }));
 sttZone.addEventListener('drop', (e) => [...e.dataTransfer.files].forEach(sttSend));
 sttZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('sttFile').click(); } });
+
+// ===================== Clone giọng =====================
+const CLONE = { file: null, url: null, rec: null };
+let cloneInfo = null;
+
+function showCloneNote() {
+  const c = cloneInfo || {};
+  $('cloneGo').disabled = c.available === false || CLONE.sending;
+  $('cloneNote').textContent = c.available === false
+    ? 'Máy này chưa có gói giọng VieNeu nên chưa clone giọng được.'
+    : !c.ready ? `Lần clone đầu tiên app tải thêm khoảng ${vieneuReady ? '0,1' : '0,6'} GB mô hình, các lần sau làm ngay trên máy, không cần mạng.`
+      : 'Tạo một giọng mất khoảng 10 đến 30 giây.';
+}
+
+function clonePick(file, recorded) {
+  setMsg('cloneMsg', '');
+  if (!file) return;
+  if (CLONE.url) URL.revokeObjectURL(CLONE.url);
+  CLONE.file = file;
+  CLONE.url = URL.createObjectURL(file);
+  $('clonePreview').src = CLONE.url;
+  $('clonePicked').hidden = false;
+  $('clonePickedName').textContent = (recorded ? 'Đoạn vừa ghi âm' : 'Đã chọn: ' + file.name)
+    + ` · ${(file.size / 1048576).toFixed(1).replace('.', ',')} MB`;
+  $('cloneStart').value = '0';
+  if (!recorded && !$('cloneName').value.trim()) $('cloneName').value = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
+}
+
+async function cloneRecord() {
+  if (CLONE.rec) { CLONE.rec.stop(); return; }
+  setMsg('cloneMsg', '');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    setMsg('cloneMsg', 'Không mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại.');
+    return;
+  }
+  const rec = new MediaRecorder(stream);
+  const parts = [];
+  const began = Date.now();
+  const show = () => { $('cloneRecTime').textContent = `Đang ghi ${clock((Date.now() - began) / 1000)} · nói tự nhiên 10 đến 20 giây`; };
+  const timer = setInterval(show, 250);
+  rec.ondataavailable = (e) => parts.push(e.data);
+  rec.onstop = () => {
+    clearInterval(timer);
+    stream.getTracks().forEach((t) => t.stop());
+    CLONE.rec = null;
+    $('cloneRec').textContent = 'Ghi âm bằng micro';
+    $('cloneRec').classList.remove('on');
+    $('cloneRecTime').textContent = '';
+    const type = rec.mimeType || 'audio/webm';
+    const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm';
+    clonePick(new File(parts, `ghi-am.${ext}`, { type }), true);
+  };
+  rec.start();
+  CLONE.rec = rec;
+  show();
+  $('cloneRec').textContent = 'Dừng ghi âm';
+  $('cloneRec').classList.add('on');
+}
+
+async function cloneGo() {
+  setMsg('cloneMsg', '');
+  const label = $('cloneName').value.trim();
+  const start = Number(($('cloneStart').value.trim() || '0').replace(',', '.'));
+  if (!CLONE.file) { setMsg('cloneMsg', 'Hãy chọn file hoặc ghi âm một đoạn giọng mẫu.'); return; }
+  if (!label) { setMsg('cloneMsg', 'Hãy đặt tên cho giọng.'); $('cloneName').focus(); return; }
+  if (!(start >= 0)) { setMsg('cloneMsg', 'Giây bắt đầu phải là một con số, ví dụ 0 hoặc 12,5.'); $('cloneStart').focus(); return; }
+  if (!$('cloneConsent').checked) { setMsg('cloneMsg', 'Hãy tick xác nhận bạn có quyền dùng giọng này.'); return; }
+  CLONE.sending = true;
+  $('cloneGo').disabled = true;
+  net(1);
+  try {
+    const q = new URLSearchParams({
+      name: CLONE.file.name, label, gender: $('cloneGender').value, region: $('cloneRegion').value, start,
+      denoise: $('cloneDenoise').checked ? '1' : '0', consent: '1',
+    });
+    const r = await fetch('/api/clone?' + q, { method: 'PUT', body: CLONE.file });
+    const d = await r.json();
+    if (r.ok) {
+      actionSeq++;
+      lastClone = [...lastClone.filter((j) => j.id !== d.id), d];
+      renderKinds();
+      poll();
+      $('cloneName').value = '';
+    } else {
+      setMsg('cloneMsg', d.error);
+    }
+  } catch {
+    setMsg('cloneMsg', 'Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  }
+  net(-1);
+  CLONE.sending = false;
+  showCloneNote();
+}
+
+// Chọn giọng clone ở trang Text to Speech rồi chuyển sang đó
+function useVoice(id) {
+  save('tts.voice.vi', id);
+  if ($('ttsLangs').dataset.ready) ttsSetLang('vi'); else save('tts.lang', 'vi');
+  showPage('tts');
+}
+
+function finishClone(v, job) {
+  const id = job.stats && job.stats.voice;
+  const audio = el('audio');
+  audio.controls = true;
+  audio.preload = 'metadata';
+  audio.src = `/api/voice-sample/${id}?lang=vi`;
+  const row = el('div', 'actions');
+  const use = el('button', 'btn primary', 'Dùng để đọc văn bản');
+  use.type = 'button';
+  use.onclick = () => useVoice(id);
+  row.append(use);
+  addRemoveKind(row, 'clone', job);
+  v.root.append(audio, row);
+}
+
+async function removeVoice(v) {
+  if (!confirm(`Xoá giọng "${v.label}"? Giọng đã xoá không khôi phục được, các file âm thanh đã tạo vẫn giữ nguyên.`)) return;
+  stopSample();
+  net(1);
+  try { await fetch(`/api/voices/${v.id}/remove`, { method: 'POST' }); } catch {}
+  net(-1);
+  poll();
+}
+
+function renderMyVoices() {
+  const box = $('myVoices');
+  const mine = allVoices.filter((v) => v.custom).sort((a, b) => (b.created || 0) - (a.created || 0));
+  box.textContent = '';
+  mine.forEach((v) => {
+    const row = el('div', 'voice');
+    row.dataset.id = v.id;
+    const who = el('span', 'who');
+    who.append(el('b', '', v.label), el('small', '', v.tag.replace(' · giọng clone', '')));
+    const play = el('button', 'play', 'Nghe thử');
+    play.type = 'button';
+    play.onclick = () => playSample(v.id, play, 'vi');
+    const use = el('button', 'link', 'Dùng');
+    use.type = 'button';
+    use.onclick = () => useVoice(v.id);
+    const del = el('button', 'link', 'Xoá');
+    del.type = 'button';
+    del.onclick = () => removeVoice(v);
+    row.append(who, play, use, del, el('i', 'vbar'));
+    box.appendChild(row);
+  });
+  $('myCount').textContent = mine.length ? `${mine.length} giọng` : '';
+  $('myNote').textContent = mine.length
+    ? 'Giọng clone nằm ở nhóm "Giọng của tôi" khi chọn giọng tiếng Việt ở Text to Speech và Lồng tiếng.'
+    : 'Chưa có giọng nào. Giọng tạo xong sẽ hiện ở đây.';
+}
+
+const cloneZone = $('cloneDrop');
+$('cloneFile').addEventListener('change', (e) => { clonePick(e.target.files[0], false); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((t) => cloneZone.addEventListener(t, (e) => { e.preventDefault(); cloneZone.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => cloneZone.addEventListener(t, (e) => { e.preventDefault(); cloneZone.classList.remove('over'); }));
+cloneZone.addEventListener('drop', (e) => clonePick(e.dataTransfer.files[0], false));
+cloneZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('cloneFile').click(); } });
+$('cloneRec').addEventListener('click', cloneRecord);
+$('cloneUseNow').addEventListener('click', () => {
+  $('cloneStart').value = (Math.floor($('clonePreview').currentTime * 10) / 10).toString().replace('.', ',');
+});
+$('cloneGo').addEventListener('click', cloneGo);
+['cloneGender', 'cloneRegion'].forEach((k) => {
+  const s = saved(k);
+  if (s) $(k).value = s;
+  $(k).addEventListener('change', () => save(k, $(k).value));
+});
 
 showPage(location.hash.slice(1) || saved('page') || 'dub');
 

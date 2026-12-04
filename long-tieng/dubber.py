@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import shutil
 import site
 import subprocess
 import threading
@@ -37,6 +38,17 @@ VIENEU_MODELS = (
      ['moss_audio_tokenizer_decode*', 'codec_browser_onnx_meta.json'], 'moss'),
 )
 VIENEU_SIZE = 520650240
+# Phần thêm để clone giọng: bộ trích đặc trưng giọng, bộ khử ồn (gốc kho VieNeu) và bộ mã hoá âm của MOSS
+VIENEU_CLONE_MODELS = (
+    ('pnnbao-ump/VieNeu-TTS-v3-Turbo', '61b85e3d937fbbacb387714180e8182823512523',
+     ['speaker_encoder.onnx', 'denoiser.onnx'], '.'),
+    ('OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX', 'ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae',
+     ['moss_audio_tokenizer_encode*'], 'moss'),
+)
+VIENEU_CLONE_SIZE = 116287748
+CUSTOM_DIR = addons.DATA / 'giong-cua-toi'  # giọng clone: mỗi giọng một thư mục có voice.json, mau.mp3, mau-goc.wav
+CUSTOM_GROUP = 'Giọng của tôi'
+CLONE_MIN, CLONE_MAX = 3, 12  # giây lời nói cần trong đoạn mẫu; VieNeu chỉ dùng 8 giây đầu
 EDGE_GROUP = 'Microsoft, giọng Việt'
 MULTI_GROUP = 'Microsoft đa ngôn ngữ, có thể hơi lơ lớ'
 VIENEU_GROUP = 'VieNeu, chạy ngay trên máy'
@@ -124,6 +136,31 @@ if VIENEU_PY.exists() and VIENEU_WORKER.exists():
     for _name, _tag in VIENEU_VOICES:
         VOICES[_voice_slug(_name)] = {'engine': 'vieneu', 'name': _name, 'label': _name, 'tag': _tag, 'group': VIENEU_GROUP,
                                       'lang': 'vi'}
+
+
+def clone_available():
+    return VIENEU_PY.exists() and VIENEU_WORKER.exists()
+
+
+def _add_custom(folder):
+    try:
+        meta = json.loads((folder / 'voice.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return
+    VOICES[folder.name] = {'engine': 'vieneu', 'name': meta['label'], 'label': meta['label'], 'tag': meta['tag'],
+                           'group': CUSTOM_GROUP, 'lang': 'vi', 'custom': True, 'file': str(folder / 'voice.json'),
+                           'created': meta.get('created', 0)}
+
+
+def load_custom_voices():
+    """Giọng đã clone từ trước, mới nhất ở trên."""
+    if not clone_available() or not CUSTOM_DIR.is_dir():
+        return
+    for folder in sorted(CUSTOM_DIR.glob('my-*'), key=lambda p: -p.stat().st_mtime):
+        _add_custom(folder)
+
+
+load_custom_voices()
 
 
 def speaks(voice, target):
@@ -300,20 +337,33 @@ def vieneu_ready():
     return not VIENEU_DIR or (Path(VIENEU_DIR) / 'xong.txt').is_file()
 
 
-def fetch_vieneu(on_progress):
-    """Tải mô hình VieNeu bản chạy bằng CPU. Khi xong app đọc được mà không cần mạng."""
+def clone_ready():
+    return not VIENEU_DIR or (Path(VIENEU_DIR) / 'clone-xong.txt').is_file()
+
+
+def _fetch_parts(models, size, marker, on_progress):
     root = Path(VIENEU_DIR)
     base = 0
-    for repo, revision, patterns, folder in VIENEU_MODELS:
+    for repo, revision, patterns, folder in models:
         seen = [0]
 
         def step(done, total):
             seen[0] = total
-            on_progress(base + done, max(VIENEU_SIZE, base + total))
+            on_progress(base + done, max(size, base + total))
 
         fetch_model(repo, step, patterns, revision=revision, local_dir=root / folder)
         base += seen[0]
-    (root / 'xong.txt').write_text('ok', encoding='utf-8')
+    (root / marker).write_text('ok', encoding='utf-8')
+
+
+def fetch_vieneu(on_progress):
+    """Tải mô hình VieNeu bản chạy bằng CPU. Khi xong app đọc được mà không cần mạng."""
+    _fetch_parts(VIENEU_MODELS, VIENEU_SIZE, 'xong.txt', on_progress)
+
+
+def fetch_vieneu_clone(on_progress):
+    """Tải phần mô hình chỉ dùng khi clone giọng (~110 MB), lần đầu clone mới cần."""
+    _fetch_parts(VIENEU_CLONE_MODELS, VIENEU_CLONE_SIZE, 'clone-xong.txt', on_progress)
 
 
 async def _save(text, voice, rate, path, tries, pitch=0):
@@ -448,7 +498,7 @@ def _synth_vieneu(jobs, voice, on_progress):
 def synthesize(jobs, voice, on_progress, tries=TTS_TRIES, split=False):
     """jobs: danh sách (text, rate, path) hoặc (text, rate, path, pitch_hz). Trả về chỉ số các câu không đọc được."""
     if jobs and voice['engine'] == 'vieneu':
-        return _synth_vieneu(jobs, voice['name'], on_progress)
+        return _synth_vieneu(jobs, {'file': voice['file']} if voice.get('file') else voice['name'], on_progress)
     name = voice['name']
     failed = []
 
@@ -501,18 +551,22 @@ _sample_lock = threading.Lock()
 def voice_sample(voice_id, lang='vi'):
     """Trả về file nghe thử của giọng đọc tiếng lang, chưa có thì tạo rồi lưu lại để lần sau mở ngay.
     Mẫu tiếng Việt giữ tên cũ để dùng lại các file đã có."""
-    name = f'{voice_id}.mp3' if lang == 'vi' else f'{voice_id}.{lang}.mp3'
-    if (SAMPLES / name).exists():  # mẫu đóng sẵn trong gói
-        return SAMPLES / name
-    # Chạy từ mã nguồn thì lưu cạnh mẫu có sẵn để lần đóng gói sau mang theo; bản cài (thư mục app có thể
-    # chỉ đọc, như gói app trên Mac) thì lưu vào thư mục dữ liệu
-    folder = SAMPLES if addons.DATA.resolve() == BASE else addons.DATA / 'giong-mau'
-    path = folder / name
+    voice = VOICES[voice_id]
+    if voice.get('custom'):  # giọng clone: mẫu tạo lúc clone, nằm cùng thư mục với giọng
+        path = Path(voice['file']).with_name('mau.mp3')
+        folder = path.parent
+    else:
+        name = f'{voice_id}.mp3' if lang == 'vi' else f'{voice_id}.{lang}.mp3'
+        if (SAMPLES / name).exists():  # mẫu đóng sẵn trong gói
+            return SAMPLES / name
+        # Chạy từ mã nguồn thì lưu cạnh mẫu có sẵn để lần đóng gói sau mang theo; bản cài (thư mục app có thể
+        # chỉ đọc, như gói app trên Mac) thì lưu vào thư mục dữ liệu
+        folder = SAMPLES if addons.DATA.resolve() == BASE else addons.DATA / 'giong-mau'
+        path = folder / name
     with _sample_lock:
         if path.exists():
             return path
         folder.mkdir(parents=True, exist_ok=True)
-        voice = VOICES[voice_id]
         raw = path.with_suffix('.wav' if voice['engine'] == 'vieneu' else '.tmp.mp3')
         if synthesize([(SAMPLE_TEXTS[lang], 0, raw)], voice, lambda p: None):
             raise DubError('Không tạo được giọng mẫu. Kiểm tra mạng rồi thử lại.')
@@ -520,6 +574,66 @@ def voice_sample(voice_id, lang='vi'):
                        capture_output=True, check=True)
         raw.unlink(missing_ok=True)
     return path
+
+
+def clone_voice(src, workdir, label, tag, start, denoise, report):
+    """Tạo giọng mới từ đoạn âm thanh mẫu src (bắt đầu từ giây start). Trả về mã giọng.
+    report(chữ, phần trăm) có thể raise để huỷ."""
+    workdir = Path(workdir)
+    ref = workdir / 'mau-goc.wav'
+    report('Đang chuẩn bị đoạn mẫu…', 10)
+    # Bỏ lặng ở đầu và rút các quãng nghỉ dài: 8 giây đầu mô hình dùng được nhiều lời nói nhất
+    clean = ('highpass=f=60,silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:'
+             'stop_duration=0.5:stop_threshold=-45dB:stop_silence=0.2')
+    r = subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', f'{start:.2f}', '-i', str(src), '-vn', '-af', clean,
+                        '-ac', '1', '-ar', '44100', '-t', str(CLONE_MAX), str(ref)], capture_output=True)
+    if r.returncode or not ref.is_file():
+        raise DubError('Không đọc được âm thanh trong file này. Hãy thử file khác như MP3, WAV, M4A.')
+    seconds = probe(ref)['duration']
+    if seconds < CLONE_MIN:
+        raise DubError(f'Đoạn mẫu chỉ có khoảng {seconds:.0f} giây lời nói. Cần ít nhất {CLONE_MIN} giây, '
+                       'tốt nhất 8 đến 12 giây nói liền, rõ ràng, không nhạc nền.')
+    voice_id = 'my-' + os.urandom(4).hex()
+    out = workdir / 'voice.json'
+    sample = workdir / 'mau.wav'
+    spec = workdir / 'clone.json'
+    spec.write_text(json.dumps({'ref': str(ref), 'out': str(out), 'denoise': bool(denoise), 'model_dir': VIENEU_DIR,
+                                'sample_text': SAMPLE_TEXT, 'sample_path': str(sample)}, ensure_ascii=False),
+                    encoding='utf-8')
+    report('Đang nạp mô hình giọng…', 20)
+    log = workdir / 'clone.log'
+    with open(log, 'w', encoding='utf-8') as err:
+        proc = _start_worker(['--clone', str(spec)], err)
+        proc.stdin.close()
+        try:
+            for line in proc.stdout:
+                if line.startswith('XONG 1'):
+                    report('Đang đọc thử bằng giọng mới…', 70)
+            proc.wait()
+        finally:
+            _stop_worker(proc)  # bị huỷ giữa chừng
+    if proc.returncode or not out.is_file() or not sample.is_file():
+        raise _worker_error(log)
+    report('Đang lưu giọng…', 95)
+    data = json.loads(out.read_text(encoding='utf-8'))
+    data.update(label=label, tag=tag, created=time.time(), seconds=round(seconds, 1), denoise=bool(denoise))
+    folder = CUSTOM_DIR / voice_id
+    folder.mkdir(parents=True)
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(sample), '-ac', '1', '-b:a', '96k', str(folder / 'mau.mp3')],
+                   capture_output=True, check=True)
+    os.replace(ref, folder / 'mau-goc.wav')
+    (folder / 'voice.json').write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    _add_custom(folder)
+    return voice_id
+
+
+def remove_custom_voice(voice_id):
+    voice = VOICES.get(voice_id)
+    if not voice or not voice.get('custom'):
+        return False
+    VOICES.pop(voice_id, None)
+    shutil.rmtree(Path(voice['file']).parent, ignore_errors=True)
+    return True
 
 
 def speed_up(pcm, speed):

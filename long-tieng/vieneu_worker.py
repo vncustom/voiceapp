@@ -1,11 +1,13 @@
 """Chạy bằng Python có VieNeu: đọc danh sách câu trong file JSON rồi ghi mỗi câu thành một file wav.
 Gọi với đường dẫn file JSON thì đọc một lượt rồi thoát. Gọi với --phien thì nạp giọng một lần rồi nhận
-đường dẫn file JSON từng dòng qua stdin, xong mỗi file in HET, cho tới khi stdin đóng."""
+đường dẫn file JSON từng dòng qua stdin, xong mỗi file in HET, cho tới khi stdin đóng.
+Gọi với --clone và đường dẫn file JSON thì tạo giọng mới từ một đoạn âm thanh mẫu."""
 import json
 import sys
 from pathlib import Path
 
 BATCH = 8
+_voices = {}  # giọng clone đã đọc từ file, theo đường dẫn
 
 
 def load(job):
@@ -26,8 +28,23 @@ def save(path, wav, rate):
     sf.write(path, np.asarray(wav, dtype=np.float32), rate)
 
 
+def voice_of(job):
+    """Tên giọng có sẵn, hoặc {'file': ...} là giọng clone lưu trong file JSON (speaker_emb và codes)."""
+    voice = job['voice']
+    if not isinstance(voice, dict):
+        return voice
+    path = voice['file']
+    if path not in _voices:
+        import numpy as np
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+        _voices[path] = {'speaker_emb': np.asarray(data['speaker_emb'], dtype=np.float32),
+                         'codes': np.asarray(data['codes'], dtype=np.int64) if data.get('codes') else None}
+    return _voices[path]
+
+
 def read(job, tts):
     rate = tts.sample_rate
+    voice = voice_of(job)
     size = 1 if tts.backend == 'onnx' else BATCH  # CPU đọc lần lượt: báo tiến độ từng câu
     # Xếp câu dài gần nhau để cả lô xong cùng lúc, nhanh hơn
     items = sorted(job['items'], key=lambda x: len(x['text']))
@@ -35,17 +52,32 @@ def read(job, tts):
     for start in range(0, len(items), size):
         batch = items[start:start + size]
         try:
-            for item, wav in zip(batch, tts.infer_batch([x['text'] for x in batch], voice=job['voice'])):
+            for item, wav in zip(batch, tts.infer_batch([x['text'] for x in batch], voice=voice)):
                 save(item['path'], wav, rate)
         except Exception as e:
             print(f'Lô lỗi, đọc lại từng câu: {e}', file=sys.stderr)
             for item in batch:
                 try:
-                    save(item['path'], tts.infer(item['text'], voice=job['voice']), rate)
+                    save(item['path'], tts.infer(item['text'], voice=voice), rate)
                 except Exception as e2:
                     print(f'Câu lỗi: {e2}', file=sys.stderr)
         done += len(batch)
         print(f'XONG {done}', flush=True)
+
+
+def clone(job, tts):
+    """Tạo giọng từ đoạn mẫu: ghi speaker_emb và codes ra file JSON, rồi đọc thử một câu bằng giọng mới."""
+    import numpy as np
+    emb, codes = tts.encode_reference(job['ref'], denoise=job.get('denoise', True))
+    if emb is None or not np.any(emb):
+        raise SystemExit('Không nhận ra giọng nói trong đoạn mẫu.')
+    data = {'speaker_emb': np.asarray(emb, dtype=np.float32).round(6).tolist(),
+            'codes': np.asarray(codes).astype(int).tolist() if codes is not None else None}
+    Path(job['out']).write_text(json.dumps(data), encoding='utf-8')
+    print('XONG 1', flush=True)
+    job['voice'] = {'file': job['out']}
+    save(job['sample_path'], tts.infer(job['sample_text'], voice=voice_of(job)), tts.sample_rate)
+    print('XONG 2', flush=True)
 
 
 def open_job(path):
@@ -53,6 +85,10 @@ def open_job(path):
 
 
 def main():
+    if sys.argv[1] == '--clone':
+        job = open_job(sys.argv[2])
+        clone(job, load(job))
+        return
     if sys.argv[1] != '--phien':
         job = open_job(sys.argv[1])
         read(job, load(job))
