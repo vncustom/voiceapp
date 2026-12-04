@@ -1,6 +1,6 @@
 # Lồng Tiếng
 
-Ứng dụng chạy trên máy cá nhân (Windows), giao diện web có **thanh bên trái** với bốn chức năng:
+Ứng dụng chạy trên máy cá nhân (Windows), giao diện web có **thanh bên trái** với năm chức năng:
 
 | Chức năng | Làm gì |
 |---|---|
@@ -8,6 +8,7 @@
 | **Text to Speech** | Gõ, dán hoặc tải file văn bản (.txt, .md, .docx, .srt, .vtt) → chọn ngôn ngữ, giọng, tốc độ, cao độ → file âm thanh `.mp3` |
 | **Speech to Text** | File âm thanh/video (MP3, WAV, M4A, MP4, MOV…) hoặc link → chép thành văn bản có mốc thời gian (`.txt`, `.srt`); tuỳ chọn dịch sang ngôn ngữ khác |
 | **Clone giọng** | Tải lên hoặc ghi âm 10 – 20 giây giọng nói → tạo giọng mới đọc tiếng Việt, dùng được ở Text to Speech và Lồng tiếng. Chạy trên máy bằng VieNeu |
+| **Phối giọng** | Chọn một giọng có sẵn → đổi cao độ, âm sắc, nhịp nói, độ ấm, độ run, pha với giọng khác (gợi ý nhanh, mô tả bằng chữ qua AI, hoặc thanh trượt) → nghe thử, lưu thành giọng mới |
 
 - Giao diện web chạy tại `http://127.0.0.1:7861`, chỉ nhận kết nối từ chính máy bạn.
 - Đầu vào lồng tiếng: kéo thả file video (MP4, MKV, MOV, AVI, WEBM…) hoặc dán link (YouTube, Facebook, Bilibili, TikTok, link mp4 trực tiếp…).
@@ -91,13 +92,21 @@ Giọng Microsoft chỉnh tốc độ và cao độ ngay lúc đọc (tự nhiê
 
 Mẫu tốt nhất: một người nói, rõ, không nhạc nền, không vang. App bỏ các quãng lặng dài và dùng khoảng 8 giây lời nói đầu tiên. Giọng lưu ở `long-tieng/giong-cua-toi/` (không vào git).
 
+### Phối giọng
+1. Chọn **giọng gốc**: giọng clone cho kết quả tốt nhất; giọng có sẵn (VieNeu hoặc Microsoft) được đọc một đoạn mẫu trước rồi mới phối.
+2. Bấm một **gợi ý nhanh** (Phiên bản nữ, Già và mệt…), hoặc gõ mô tả rồi bấm **Gợi ý bằng AI** (dùng dịch vụ và API key của trang Lồng tiếng), hoặc kéo thẳng các thanh trượt bên phải.
+3. Tuỳ chọn **Pha thêm chất giọng** với một giọng VieNeu hoặc giọng của tôi (0 – 75%). Pha hai giọng cùng giới tính cho giọng lai mượt nhất.
+4. Bấm **Tạo bản phối** (khoảng 10 – 25 giây), nghe thử, ưng thì đặt tên và **Lưu vào Giọng của tôi**. Bản chưa lưu sẽ mất khi tắt app.
+
+Mô hình đọc lại giọng đã biến đổi nên kết quả tự nhiên hơn chỉnh âm thanh thuần, nhưng cũng kéo giọng về gần bình thường một phần: chỉnh cao độ −5 nửa cung thường nghe như khoảng −3. Không đổi được giọng vùng miền hay cảm xúc cụ thể.
+
 Lần đầu dùng mỗi thành phần, app tự tải mô hình về:
 
 | Mô hình | Dung lượng | Khi nào tải |
 |---|---|---|
 | Whisper (mặc định `large-v3-turbo`) | ~1,5 GB | Lần đầu lồng tiếng. Muốn nhanh gọn chọn "Nhẹ máy" (~480 MB) |
 | VieNeu | ~520 MB | Lần đầu chọn giọng VieNeu |
-| Bộ clone giọng của VieNeu | ~110 MB | Lần đầu bấm *Tạo giọng* |
+| Bộ clone giọng của VieNeu | ~110 MB | Lần đầu bấm *Tạo giọng* hoặc *Tạo bản phối* |
 
 Chạy bằng CPU sẽ chậm hơn nhiều so với card NVIDIA; nếu có card, app có nút tải bộ tăng tốc (cuBLAS, cuDNN).
 

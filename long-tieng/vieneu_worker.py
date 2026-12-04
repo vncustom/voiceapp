@@ -66,11 +66,21 @@ def read(job, tts):
 
 
 def clone(job, tts):
-    """Tạo giọng từ đoạn mẫu: ghi speaker_emb và codes ra file JSON, rồi đọc thử một câu bằng giọng mới."""
+    """Tạo giọng từ đoạn mẫu: ghi speaker_emb và codes ra file JSON, rồi đọc thử một câu bằng giọng mới.
+    Có blend {'voice': tên hoặc {'file': ...}, 'weight': 0..1} thì pha đặc trưng giọng với giọng đó."""
     import numpy as np
     emb, codes = tts.encode_reference(job['ref'], denoise=job.get('denoise', True))
     if emb is None or not np.any(emb):
         raise SystemExit('Không nhận ra giọng nói trong đoạn mẫu.')
+    blend = job.get('blend')
+    if blend and blend.get('weight'):
+        other = voice_of({'voice': blend['voice']})
+        if isinstance(other, str):
+            other = tts.get_preset_voice(other)
+        t = float(blend['weight'])
+        emb = (1 - t) * np.asarray(emb, dtype=np.float32) + t * np.asarray(other['speaker_emb'], dtype=np.float32)
+        if t >= 0.5 and other.get('codes') is not None:  # cách nói theo giọng chiếm phần nhiều hơn
+            codes = other['codes']
     data = {'speaker_emb': np.asarray(emb, dtype=np.float32).round(6).tolist(),
             'codes': np.asarray(codes).astype(int).tolist() if codes is not None else None}
     Path(job['out']).write_text(json.dumps(data), encoding='utf-8')

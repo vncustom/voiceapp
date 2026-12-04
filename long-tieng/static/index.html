@@ -106,6 +106,11 @@
   #myVoices { display: grid; gap: 2px; margin: 0 -8px; }
   #myVoices .voice { cursor: default; }
   #myVoices button.link { margin-left: 2px; }
+  #remixBaseRow { padding: 0; cursor: default; }
+  #remixBaseRow:hover { background: none; }
+  #remixBaseRow select { flex: 1; }
+  #remixBaseRow button.play { align-self: stretch; }
+  .remix-save { margin-top: 12px; }
   #cloneRec.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
   .btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent;
@@ -274,6 +279,10 @@
   <button class="nav" type="button" data-page="clone" aria-current="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8.5v7M21 10.5v3M15.5 10.5v3"/></svg>
     <span><b>Clone giọng</b><small>Tạo giọng từ file mẫu</small></span>
+  </button>
+  <button class="nav" type="button" data-page="remix" aria-current="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/><path d="M4 12h16"/></svg>
+    <span><b>Phối giọng</b><small>Biến giọng có sẵn thành giọng mới</small></span>
   </button>
   <div class="side-foot">
     <span id="hint">Đang kết nối…</span>
@@ -573,6 +582,59 @@
         <div class="card-head"><h2>Giọng của tôi</h2><span id="myCount" class="muted"></span></div>
         <div id="myVoices"></div>
         <p class="note" id="myNote"></p>
+      </section>
+    </aside>
+  </div>
+  </section>
+
+  <!-- ================= Phối giọng ================= -->
+  <section class="page" id="page-remix" hidden>
+  <header>
+    <div>
+      <h1>Phối giọng</h1>
+      <p class="sub">Chọn một giọng có sẵn, mô tả hoặc kéo thanh trượt để đổi cao độ, âm sắc, nhịp nói, rồi nghe thử. Ưng thì lưu vào Giọng của tôi để dùng như mọi giọng khác.</p>
+    </div>
+  </header>
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Giọng gốc</h2></div>
+        <div class="voice" id="remixBaseRow">
+          <select id="remixVoice" aria-label="Giọng gốc"><option>Đang tải…</option></select>
+          <button class="play" type="button" id="remixBasePlay">Nghe thử</button>
+          <i class="vbar"></i>
+        </div>
+        <p class="note">Giọng clone cho kết quả tốt nhất vì app phối lại từ chính đoạn ghi âm gốc. Giọng có sẵn được đọc một đoạn mẫu trước rồi mới phối.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">2</span>Muốn giọng thay đổi thế nào?</h2></div>
+        <div class="chips" id="remixChips"></div>
+        <form id="remixAskForm" class="row" style="margin-top:6px">
+          <input id="remixAsk" type="text" maxlength="500" autocomplete="off" placeholder="Hoặc mô tả, ví dụ: già hơn, mệt mỏi, hơi run">
+          <button class="btn" type="submit" id="remixAskBtn">Gợi ý bằng AI</button>
+        </form>
+        <p class="msg" id="remixAskMsg" role="alert"></p>
+        <p class="note" id="remixAskNote">Gợi ý bằng AI dùng dịch vụ và API key ở trang Lồng tiếng. Gợi ý chỉ chỉnh các thanh trượt bên phải, bạn vẫn sửa tiếp được.</p>
+      </section>
+
+      <div id="remixJobs" class="joblist"></div>
+      <p class="empty" id="remixEmpty">Bản phối thử sẽ hiện ở đây để nghe và lưu.</p>
+    </main>
+
+    <aside>
+      <section class="card">
+        <div class="card-head"><h2>Tinh chỉnh</h2><button class="link" type="button" id="remixReset">Đặt lại</button></div>
+        <div class="opts" id="remixSliders"></div>
+        <div class="opts" style="margin-top:12px">
+          <div class="opt wide"><label for="remixBlendVoice">Pha thêm chất giọng</label>
+            <select id="remixBlendVoice"></select></div>
+          <div class="opt wide" id="remixBlendBox" hidden><div class="lab"><label for="remixBlend" style="margin:0">Tỉ lệ pha</label><span id="remixBlendVal"></span></div>
+            <input type="range" id="remixBlend" min="0" max="0.75" step="0.05" value="0.3"></div>
+        </div>
+        <p class="note">Pha hai giọng cùng giới tính cho giọng lai mượt nhất; khác giới tính thì giọng sẽ nghiêng hẳn về một bên. Chỉnh mạnh quá giọng dễ méo.</p>
+        <button class="btn primary go" type="button" id="remixGo">Tạo bản phối</button>
+        <p class="msg" id="remixMsg" role="alert"></p>
       </section>
     </aside>
   </div>
@@ -892,7 +954,7 @@ function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
-setInterval(() => [views, KV.tts.views, KV.stt.views, KV.clone.views].forEach((map) => map.forEach((v) => {
+setInterval(() => [views, KV.tts.views, KV.stt.views, KV.clone.views, KV.remix.views].forEach((map) => map.forEach((v) => {
   if (v.status === 'running' && v.started) v.time.textContent = clock(Date.now() / 1000 - v.started);
 })), 1000);
 
@@ -1089,6 +1151,7 @@ function fillVoices(list) {
   countVoices();
   renderVoices();
   renderMyVoices();
+  renderRemixVoices();
   if ($('ttsLangs').dataset.ready) {
     $('ttsLangs').querySelectorAll('.lang').forEach((b) => {
       b.querySelector('small').textContent = `${NATIVE[b.dataset.id] || ''} · ${allVoices.filter((v) => voiceGroup(v, b.dataset.id)).length} giọng`;
@@ -1278,6 +1341,7 @@ async function refresh() {
       lastTts = of('tts');
       lastStt = of('stt');
       lastClone = of('clone');
+      lastRemix = of('remix');
     }
     render();
     renderKinds();
@@ -1324,7 +1388,7 @@ window.addEventListener('drop', (e) => e.preventDefault());
 
 // ===================== Thanh bên: chuyển giữa các trang =====================
 const PAGES = { dub: 'Lồng Tiếng Việt', tts: 'Text to Speech · Lồng Tiếng Việt', stt: 'Speech to Text · Lồng Tiếng Việt',
-  clone: 'Clone giọng · Lồng Tiếng Việt' };
+  clone: 'Clone giọng · Lồng Tiếng Việt', remix: 'Phối giọng · Lồng Tiếng Việt' };
 
 function showPage(name) {
   if (!PAGES[name]) name = 'dub';
@@ -1348,10 +1412,12 @@ const KV = {
   tts: { views: new Map(), box: 'ttsJobs', empty: 'ttsEmpty' },
   stt: { views: new Map(), box: 'sttJobs', empty: 'sttEmpty' },
   clone: { views: new Map(), box: 'cloneJobs', empty: 'cloneEmpty' },
+  remix: { views: new Map(), box: 'remixJobs', empty: 'remixEmpty' },
 };
 let lastTts = [];
 let lastStt = [];
 let lastClone = [];
+let lastRemix = [];
 const pendingStt = new Map();  // file đang gửi lên, máy chủ chưa có trong danh sách
 const LANG_NAMES = { vi: 'tiếng Việt', en: 'tiếng Anh', fr: 'tiếng Pháp', zh: 'tiếng Trung', ja: 'tiếng Nhật', ko: 'tiếng Hàn',
   de: 'tiếng Đức', es: 'tiếng Tây Ban Nha', ru: 'tiếng Nga', th: 'tiếng Thái', pt: 'tiếng Bồ Đào Nha', it: 'tiếng Ý',
@@ -1411,6 +1477,7 @@ function summaryKind(kind, s) {
     return `Xong trong ${seconds(s.took)} · ${s.chars.toLocaleString('vi-VN')} ký tự · âm thanh dài ${seconds(Math.round(s.seconds))} · giọng ${s.voice}`;
   }
   if (kind === 'clone') return `Xong trong ${seconds(s.took)} · đã thêm vào nhóm Giọng của tôi. Nghe thử câu mẫu bên dưới.`;
+  if (kind === 'remix') return `Xong trong ${seconds(s.took)}` + (s.saved ? '.' : ' · nghe thử, ưng thì đặt tên và lưu.');
   return `Xong trong ${seconds(s.seconds)} · ${s.lines} câu · nhận ra ${langName(s.language)}`
     + (s.target ? ` · đã dịch sang ${langName(s.target)} (${s.tokens.toLocaleString('vi-VN')} token AI)` : '')
     + (s.skippedTranslation ? ' · file đã là ngôn ngữ cần dịch nên không dịch lại' : '');
@@ -1435,7 +1502,7 @@ function updateKind(kind, job) {
       v.bar.remove();
       v.foot.remove();
       v.time.textContent = '';
-      ({ tts: finishTts, stt: finishStt, clone: finishClone })[kind](v, job);
+      ({ tts: finishTts, stt: finishStt, clone: finishClone, remix: finishRemix })[kind](v, job);
     }
     return;
   }
@@ -1457,7 +1524,7 @@ function updateKind(kind, job) {
 }
 
 function renderKinds() {
-  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()], clone: lastClone };
+  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()], clone: lastClone, remix: lastRemix };
   Object.keys(KV).forEach((kind) => {
     const list = sets[kind];
     list.forEach((j) => updateKind(kind, j));
@@ -1474,6 +1541,7 @@ function addRemoveKind(parent, kind, job) {
     actionSeq++;
     if (kind === 'tts') lastTts = lastTts.filter((j) => j.id !== job.id);
     else if (kind === 'clone') lastClone = lastClone.filter((j) => j.id !== job.id);
+    else if (kind === 'remix') lastRemix = lastRemix.filter((j) => j.id !== job.id);
     else lastStt = lastStt.filter((j) => j.id !== job.id);
     renderKinds();
     fetch(`/api/jobs/${job.id}/remove`, { method: 'POST' }).then(() => { actionSeq++; poll(); });
@@ -2096,6 +2164,241 @@ $('cloneGo').addEventListener('click', cloneGo);
   if (s) $(k).value = s;
   $(k).addEventListener('change', () => save(k, $(k).value));
 });
+
+// ===================== Phối giọng =====================
+const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+// [tên, nhãn, nhỏ nhất, lớn nhất, bước, mặc định, cách hiện giá trị]
+const REMIX_SLIDERS = [
+  ['pitch', 'Cao độ', -8, 8, 0.5, 0, (v) => (v ? `${v > 0 ? 'Cao hơn' : 'Thấp hơn'} ${num(Math.abs(v))} nửa cung` : 'Giữ nguyên')],
+  ['formant', 'Âm sắc', -4, 4, 0.25, 0, (v) => (v ? `${v < 0 ? 'Dày hơn' : 'Mỏng hơn'} ${num(Math.abs(v))}` : 'Giữ nguyên')],
+  ['tempo', 'Nhịp nói', 0.75, 1.3, 0.05, 1, (v) => (v === 1 ? 'Giữ nguyên' : `${v < 1 ? 'Chậm' : 'Nhanh'} ${num(v)}×`)],
+  ['warmth', 'Độ ấm', -6, 6, 0.5, 0, (v) => (v ? (v > 0 ? `Ấm hơn ${num(v)} dB` : `Sáng hơn ${num(-v)} dB`) : 'Giữ nguyên')],
+  ['tremble', 'Độ run', 0, 10, 1, 0, (v) => (v ? `${v} / 10` : 'Không run')],
+];
+const REMIX_PRESETS = [
+  ['Trầm và dày hơn', { pitch: -3, formant: -1.5, warmth: 3 }],
+  ['Cao và trong hơn', { pitch: 3, formant: 1, warmth: -2 }],
+  ['Phiên bản nữ', { pitch: 5, formant: 2.5, warmth: -1 }],
+  ['Phiên bản nam', { pitch: -5, formant: -2.5, warmth: 2 }],
+  ['Già và mệt', { pitch: -1, formant: -0.5, tempo: 0.85, warmth: 1, tremble: 6 }],
+  ['Trẻ, nhí nhảnh', { pitch: 3, formant: 1.5, tempo: 1.12 }],
+  ['Điềm đạm, chậm rãi', { pitch: -1, tempo: 0.88, warmth: 2 }],
+  ['Hào hứng, nói nhanh', { pitch: 1, tempo: 1.15, warmth: -1 }],
+];
+
+function remixShow() {
+  REMIX_SLIDERS.forEach(([k, , , , , , show]) => { $('remixVal-' + k).textContent = show(Number($('remix-' + k).value)); });
+  $('remixBlendVal').textContent = Math.round($('remixBlend').value * 100) + '%';
+  $('remixBlendBox').hidden = !$('remixBlendVoice').value;
+}
+
+function remixSet(values) {
+  REMIX_SLIDERS.forEach(([k, , , , , d]) => { $('remix-' + k).value = values[k] ?? d; });
+  remixShow();
+}
+
+function remixValues() {
+  return Object.fromEntries(REMIX_SLIDERS.map(([k]) => [k, Number($('remix-' + k).value)]));
+}
+
+function renderRemixVoices() {
+  const vi = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, 'vi') })).filter((v) => v.shown);
+  const fill = (sel, list, keep, empty) => {
+    sel.textContent = '';
+    if (empty) { const o = el('option', '', empty); o.value = ''; sel.appendChild(o); }
+    let label = null;
+    let group = null;
+    [...list].sort(voiceOrder).forEach((v) => {
+      if (v.shown !== label) { label = v.shown; group = el('optgroup'); group.label = label; sel.appendChild(group); }
+      const o = el('option', '', `${v.label} · ${v.tag.replace(/ · giọng (clone|phối)$/, '')}`);
+      o.value = v.id;
+      group.appendChild(o);
+    });
+    if (keep && list.some((v) => v.id === keep)) sel.value = keep;
+  };
+  const base = $('remixVoice').value && $('remixVoice').value !== 'Đang tải…' ? $('remixVoice').value : saved('remix.voice');
+  fill($('remixVoice'), vi, base || (vi.find((v) => v.custom) || vi.find((v) => v.id === 'vn-trucly') || vi[0] || {}).id);
+  fill($('remixBlendVoice'), vi.filter((v) => v.engine === 'vieneu'), $('remixBlendVoice').value, 'Không pha');
+  remixShow();
+}
+
+async function remixAsk(e) {
+  e.preventDefault();
+  setMsg('remixAskMsg', '');
+  const text = $('remixAsk').value.trim();
+  if (!text) { setMsg('remixAskMsg', 'Hãy mô tả bạn muốn giọng thay đổi thế nào.'); return; }
+  $('remixAskBtn').disabled = true;
+  $('remixAskBtn').textContent = 'Đang hỏi AI…';
+  net(1);
+  try {
+    const r = await fetch('/api/remix/suggest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice: $('remixVoice').value, provider: $('provider').value, aiModel: $('aiModel').value }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      remixSet(d.params);
+      $('remixAskNote').textContent = (d.note ? d.note + ' ' : '') + 'Bấm Tạo bản phối để nghe.';
+    } else {
+      setMsg('remixAskMsg', d.error);
+    }
+  } catch {
+    setMsg('remixAskMsg', 'Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  }
+  net(-1);
+  $('remixAskBtn').disabled = false;
+  $('remixAskBtn').textContent = 'Gợi ý bằng AI';
+}
+
+async function remixGo() {
+  setMsg('remixMsg', '');
+  const blendVoice = $('remixBlendVoice').value;
+  $('remixGo').disabled = true;
+  net(1);
+  try {
+    const r = await fetch('/api/remix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ voice: $('remixVoice').value, ...remixValues(), blendVoice, blend: blendVoice ? Number($('remixBlend').value) : 0 }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      actionSeq++;
+      lastRemix = [...lastRemix.filter((j) => j.id !== d.id), d];
+      renderKinds();
+      poll();
+    } else {
+      setMsg('remixMsg', d.error);
+    }
+  } catch {
+    setMsg('remixMsg', 'Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  }
+  net(-1);
+  $('remixGo').disabled = false;
+}
+
+function selectOf(id, options, value) {
+  const sel = el('select');
+  sel.id = id;
+  options.forEach((t) => sel.appendChild(el('option', '', t)));
+  sel.value = value;
+  return sel;
+}
+
+function remixSaved(box, job) {
+  box.textContent = '';
+  const row = el('div', 'actions');
+  const use = el('button', 'btn primary', 'Dùng để đọc văn bản');
+  use.type = 'button';
+  use.onclick = () => useVoice(job.stats.saved);
+  row.append(use, el('span', 'muted', `Đã lưu thành "${job.stats.label}" trong Giọng của tôi.`));
+  addRemoveKind(row, 'remix', job);
+  box.appendChild(row);
+}
+
+function finishRemix(v, job) {
+  const s = job.stats;
+  const audio = el('audio');
+  audio.controls = true;
+  audio.preload = 'metadata';
+  audio.src = `/api/remix/${s.draft}/sample`;
+  const box = el('div');
+  v.root.append(audio, box);
+  if (s.saved) { remixSaved(box, job); return; }
+  // Đoán sẵn giới tính, vùng miền từ giọng gốc và độ đổi cao độ
+  const base = allVoices.find((x) => x.id === s.base);
+  const tag = (base && base.tag) || '';
+  let gender = tag.startsWith('Nam') ? 'Nam' : 'Nữ';
+  if (s.params.pitch >= 4 && gender === 'Nam') gender = 'Nữ';
+  else if (s.params.pitch <= -4 && gender === 'Nữ') gender = 'Nam';
+  const region = (tag.match(/miền (Bắc|Trung|Nam)/) || ['miền Bắc'])[0];
+  const key = s.draft;
+  const form = el('form', 'opts remix-save');
+  const name = el('input');
+  name.type = 'text';
+  name.maxLength = 40;
+  name.id = 'rn-' + key;
+  name.placeholder = 'Tên giọng mới';
+  name.value = base ? `${base.label} phối` : '';
+  const field = (cls, text, input) => {
+    const d = el('div', 'opt ' + cls);
+    const l = el('label', '', text);
+    l.htmlFor = input.id;
+    d.append(l, input);
+    return d;
+  };
+  const g = selectOf('rg-' + key, ['Nữ', 'Nam'], gender);
+  const rg = selectOf('rr-' + key, ['miền Bắc', 'miền Trung', 'miền Nam'], region);
+  const msg = el('p', 'msg');
+  const row = el('div', 'actions wide');
+  const saveBtn = el('button', 'btn primary', 'Lưu vào Giọng của tôi');
+  saveBtn.type = 'submit';
+  row.append(saveBtn);
+  addRemoveKind(row, 'remix', job);
+  form.append(field('wide', 'Tên giọng', name), field('', 'Giới tính', g), field('', 'Vùng miền', rg), row, msg);
+  msg.classList.add('wide');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    saveBtn.disabled = true;
+    try {
+      const r = await fetch(`/api/remix/${s.draft}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: name.value.trim(), gender: g.value, region: rg.value }),
+      });
+      const d = await r.json();
+      if (r.ok) {
+        s.saved = d.voice;
+        s.label = name.value.trim();
+        v.stage.textContent = summaryKind('remix', s);
+        remixSaved(box, job);
+        poll();
+      } else {
+        msg.textContent = d.error;
+      }
+    } catch {
+      msg.textContent = 'Mất kết nối với app. Hãy mở lại app rồi thử lại.';
+    }
+    saveBtn.disabled = false;
+  };
+  box.appendChild(form);
+}
+
+REMIX_SLIDERS.forEach(([k, label, lo, hi, step, d]) => {
+  const box = el('div', 'opt wide');
+  const lab = el('div', 'lab');
+  const l = el('label', '', label);
+  l.htmlFor = 'remix-' + k;
+  l.style.margin = '0';
+  const val = el('span');
+  val.id = 'remixVal-' + k;
+  lab.append(l, val);
+  const input = el('input');
+  Object.assign(input, { type: 'range', id: 'remix-' + k, min: lo, max: hi, step, value: d });
+  input.addEventListener('input', remixShow);
+  box.append(lab, input);
+  $('remixSliders').appendChild(box);
+});
+REMIX_PRESETS.forEach(([label, values]) => {
+  const chip = el('button', 'chip', label);
+  chip.type = 'button';
+  chip.onclick = () => {
+    remixSet(values);
+    setMsg('remixAskMsg', '');
+    $('remixAskNote').textContent = `Đã chỉnh theo "${label}". Bấm Tạo bản phối để nghe, hoặc sửa tiếp các thanh trượt.`;
+  };
+  $('remixChips').appendChild(chip);
+});
+$('remixReset').addEventListener('click', () => { remixSet({}); $('remixBlendVoice').value = ''; remixShow(); });
+$('remixBlend').addEventListener('input', remixShow);
+$('remixBlendVoice').addEventListener('change', remixShow);
+$('remixVoice').addEventListener('change', () => { save('remix.voice', $('remixVoice').value); stopSample(); });
+$('remixBasePlay').addEventListener('click', () => playSample($('remixVoice').value, $('remixBasePlay'), 'vi'));
+$('remixAskForm').addEventListener('submit', remixAsk);
+$('remixGo').addEventListener('click', remixGo);
+remixShow();
 
 showPage(location.hash.slice(1) || saved('page') || 'dub');
 

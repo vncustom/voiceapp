@@ -4,12 +4,12 @@ Tài liệu mô tả cách app Lồng Tiếng được tổ chức và dữ li�
 
 ## 1. Tổng quan
 
-App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa bốn chức năng: *Lồng tiếng*, *Text to Speech*, *Speech to Text* và *Clone giọng*. Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
+App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa năm chức năng: *Lồng tiếng*, *Text to Speech*, *Speech to Text*, *Clone giọng* và *Phối giọng*. Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
 
 | Loại việc (`kind`) | Hàng đợi / luồng | Lý do |
 |---|---|---|
 | `dub` (lồng tiếng) và `stt` (chép lời) | `tasks`, **một luồng `worker`** làm lần lượt | Đều chạy Whisper, nặng CPU/GPU nên không chạy song song |
-| `tts` (đọc văn bản) và `clone` (tạo giọng) | `tts_tasks`, luồng `tts_worker` riêng | Nhẹ, có hàng riêng để không phải chờ video đang lồng tiếng |
+| `tts` (đọc văn bản), `clone` (tạo giọng) và `remix` (phối giọng) | `tts_tasks`, luồng `tts_worker` riêng | Nhẹ, có hàng riêng để không phải chờ video đang lồng tiếng |
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,8 @@ flowchart LR
 | [`addons.py`](long-tieng/addons.py) | Phần tải thêm sau cài đặt: thư viện card NVIDIA, bản yt-dlp mới (từ PyPI, kiểm tra SHA-256) |
 | [`vieneu_worker.py`](long-tieng/vieneu_worker.py) | Tiến trình Python riêng đọc giọng VieNeu, nhận file JSON qua dòng lệnh hoặc stdin. `--clone` tạo giọng từ đoạn mẫu; giọng là tên có sẵn hoặc `{"file": voice.json}` của giọng clone |
 | [`launcher.pyw`](long-tieng/launcher.pyw) | Điểm vào bản cài đặt: chạy nền, icon khay hệ thống, ghi log vào file, chọn cổng trống |
-| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và bốn trang `page-dub`, `page-tts`, `page-stt`, `page-clone`, chuyển bằng `#dub`, `#tts`, `#stt`, `#clone` trên địa chỉ |
+| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và năm trang `page-dub`, `page-tts`, `page-stt`, `page-clone`, `page-remix`, chuyển bằng `#dub`, `#tts`, `#stt`, `#clone`, `#remix` trên địa chỉ |
+| [`translator.py`](long-tieng/translator.py) `remix_settings` | Nhờ AI đổi câu mô tả giọng thành thông số phối giọng (dùng chung client và API key với phần dịch) |
 | `static/giong-mau/` | File mp3 nghe thử cho từng giọng và từng tiếng |
 
 ## 3. Quy trình lồng tiếng
@@ -141,6 +142,17 @@ VieNeu v3 Turbo mô tả một giọng bằng hai thứ: `speaker_emb` (vector 1
 3. `vieneu_worker.py --clone`: `encode_reference` (khử ồn nếu bật; thư viện chỉ dùng 8 giây đầu) → ghi `voice.json`, rồi đọc câu mẫu bằng giọng mới.
 4. Lưu vào `giong-cua-toi/my-xxxxxxxx/`: `voice.json` (emb, codes, tên, tag, thời điểm tạo), `mau.mp3` (nghe thử), `mau-goc.wav` (đoạn mẫu đã làm sạch). `dubber.VOICES` thêm giọng vào nhóm *Giọng của tôi*; trang thấy danh sách giọng đổi thì vẽ lại các ô chọn giọng.
 
+### Phối giọng
+
+Không có mô hình mở nào tạo giọng tiếng Việt từ mô tả chữ, nên app phối bằng cách **biến đổi đoạn giọng mẫu rồi clone lại**: mô hình học âm sắc mới và đọc tự nhiên bằng giọng đó, thay vì áp hiệu ứng lên từng file đầu ra. `app.remix_job` → `dubber.remix_voice`:
+
+1. Nguyên liệu (`_base_audio`): giọng clone dùng chính `mau-goc.wav` đã lưu; giọng có sẵn (VieNeu hoặc Microsoft) đọc `REMIX_TEXT` một lần, lưu ở `giong-cua-toi/_goc/<id>.wav` cho lần sau.
+2. `remix_filter` dựng chuỗi lọc ffmpeg từ thông số (`REMIX_PARAMS`, máy chủ kẹp giới hạn): âm sắc bằng `asetrate` (dời cả cao độ lẫn formant), phần cao độ còn lại bằng `rubberband` giữ formant, nhịp bằng `atempo`, độ ấm bằng `bass`/`treble`, độ run bằng `vibrato`.
+3. `_enroll` như clone; có pha giọng thì worker trộn `speaker_emb` tuyến tính `(1 − t)·A + t·B` (t ≤ 0,75) và lấy `codes` của giọng chiếm phần hơn. Đo thử: trộn hai giọng cùng giới chuyển dần, khác giới thì nhảy hẳn quanh 0,5 – 0,7.
+4. Kết quả là bản nháp `giong-cua-toi/_nhap/nhap-xxxxxxxx/` (xoá khi mở app). `save_remix` đặt tên, tag rồi chuyển thành `my-…` như giọng clone.
+
+Gợi ý bằng AI (`/api/remix/suggest`) chỉ trả thông số cho các thanh trượt, không tự tạo bản phối. Mô hình kéo giọng về gần giọng tự nhiên một phần (−5 nửa cung đo được khoảng −3). Phối lại một giọng đã phối dùng đoạn mẫu đã biến đổi của nó, phần pha giọng (nằm trong `speaker_emb`) không được giữ.
+
 ## 4. API của máy chủ
 
 | Phương thức và đường dẫn | Chức năng |
@@ -150,6 +162,10 @@ VieNeu v3 Turbo mô tả một giọng bằng hai thứ: `speaker_emb` (vector 1
 | `POST /api/tts` | Tạo việc đọc văn bản: `text`, `voice`, `lang`, `speed` (0,5–2), `pitch` (−10…10) |
 | `PUT /api/clone?...` | Tải đoạn mẫu lên (luồng nhị phân) và tạo việc clone: `name`, `label`, `gender` (Nữ/Nam), `region` (miền Bắc/Trung/Nam), `start` (giây), `denoise`, `consent=1` |
 | `POST /api/voices/<id>/remove` | Xoá một giọng clone (giọng có sẵn trả 404) |
+| `POST /api/remix` | Tạo bản phối: `voice` (giọng gốc đọc được tiếng Việt), `pitch`, `formant`, `tempo`, `warmth`, `tremble`, `blendVoice` (giọng VieNeu), `blend` (0 – 0,75) |
+| `POST /api/remix/suggest` | Mô tả bằng chữ → thông số: `text`, `voice`, `provider`, `aiModel` (key đã lưu) |
+| `GET /api/remix/<nháp>/sample` | Nghe thử bản phối (đã lưu thì lấy mẫu của giọng đã lưu) |
+| `POST /api/remix/<nháp>/save` | Lưu bản phối thành giọng: `label`, `gender`, `region` |
 | `PUT /api/extract-text?name=` | Lấy chữ từ file .docx (và các file văn bản khác) |
 | `PUT /api/stt/upload?...` | Tải file âm thanh/video lên để chép lời; tuỳ chọn trong query: `model`, `language`, `translate`, `target`, `provider`, `aiModel` |
 | `POST /api/stt/link` | Chép lời từ link |
@@ -189,7 +205,7 @@ queued ──► running ──► done
 | `long-tieng/ket-qua/speech-to-text/` | File `.txt`, `.srt` của Speech to Text, kèm bản dịch | Không |
 | `long-tieng/tam/<id>/` | Thư mục làm việc tạm; xoá khi xong và khi mở app | Không |
 | `long-tieng/mo-hinh/vieneu/` | Mô hình VieNeu (~520 MB), có `xong.txt` khi tải đủ; thêm bộ clone (~110 MB) và `clone-xong.txt` sau lần clone đầu | Không |
-| `long-tieng/giong-cua-toi/` | Giọng clone, mỗi giọng một thư mục `my-…` | Không |
+| `long-tieng/giong-cua-toi/` | Giọng clone và giọng phối đã lưu, mỗi giọng một thư mục `my-…`; `_nhap/` bản phối chưa lưu, `_goc/` đoạn đọc mẫu của giọng có sẵn | Không |
 | `~/.cache/huggingface/` | Mô hình Whisper (nơi `HF_HOME` trỏ tới) | Ngoài dự án |
 | `long-tieng/static/giong-mau/` | Giọng mẫu đóng sẵn | Có |
 

@@ -281,7 +281,7 @@ def add_job(job_id, name, folder, path, settings, url=None, kind='dub'):
     }
     with lock:
         jobs[job_id] = job
-    (tts_tasks if kind in ('tts', 'clone') else tasks).put(job_id)
+    (tts_tasks if kind in ('tts', 'clone', 'remix') else tasks).put(job_id)
     return jsonify(public(job))
 
 
@@ -371,8 +371,109 @@ def remove_voice(voice_id):
     return jsonify(ok=True)
 
 
-def clone_job(job, report):
+# ---------- Phối giọng ----------
+@app.post('/api/remix')
+def add_remix():
+    """Tạo bản phối thử: voice (giọng gốc), các thông số trong dubber.REMIX_PARAMS, blendVoice và blend (0 - 0,75)."""
+    data = request.get_json(silent=True) or {}
+    base, other = str(data.get('voice') or ''), str(data.get('blendVoice') or '')
+    if not dubber.clone_available():
+        return jsonify(error='Máy này chưa có giọng VieNeu nên chưa phối giọng được.'), 400
+    if base not in dubber.VOICES or not dubber.speaks(dubber.VOICES[base], 'vi'):
+        return jsonify(error='Hãy chọn giọng gốc đọc được tiếng Việt.'), 400
+    try:
+        params = dubber.remix_params(data)
+        blend = round(min(0.75, max(0.0, float(data.get('blend') or 0))), 2)
+    except (TypeError, ValueError):
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    if blend and dubber.VOICES.get(other, {}).get('engine') != 'vieneu':
+        return jsonify(error='Chỉ pha được với giọng VieNeu hoặc giọng của tôi.'), 400
+    opts = {'voice': base, 'params': params, 'blendVoice': other if blend else None, 'blend': blend}
+    p = params
+    bits = [f'{name} {value}' for name, value, on in (
+        ('cao độ', f"{p['pitch']:+g}", p['pitch']), ('âm sắc', f"{p['formant']:+g}", p['formant']),
+        ('nhịp', f"{p['tempo']:g}×", p['tempo'] != 1), ('độ ấm', f"{p['warmth']:+g}", p['warmth']),
+        ('run', f"{p['tremble']:g}", p['tremble'])) if on]
+    if blend:
+        bits.append(f"pha {round(blend * 100)}% {dubber.VOICES[other]['label']}")
+    name = dubber.VOICES[base]['label'] + ' · ' + (', '.join(bits).replace('.', ',') or 'giữ nguyên')
+    job_id, folder = new_folder()
+    return add_job(job_id, name, folder, None, {'_opts': opts}, kind='remix')
+
+
+@app.post('/api/remix/suggest')
+def remix_suggest():
+    data = request.get_json(silent=True) or {}
+    text = str(data.get('text') or '').strip()[:500]
+    provider, ai_model = str(data.get('provider') or ''), str(data.get('aiModel') or '')
+    base = dubber.VOICES.get(str(data.get('voice') or ''))
+    if not text:
+        return jsonify(error='Hãy mô tả bạn muốn giọng thay đổi thế nào.'), 400
+    if ai_model not in [m for m, _ in translator.MODELS.get(provider, [])]:
+        return jsonify(error='Hãy chọn dịch vụ và model AI ở trang Lồng tiếng.'), 400
+    key = load_config().get('keys', {}).get(provider)
+    if not key:
+        return jsonify(error='Chưa có API key. Hãy nhập key ở mục "Dịch bằng AI" trang Lồng tiếng, '
+                             'hoặc chỉnh bằng các gợi ý nhanh và thanh trượt.'), 400
+    try:
+        out = translator.remix_settings(provider, ai_model, key, text,
+                                        f"{base['label']} ({base['tag']})" if base else 'không rõ')
+        params = dubber.remix_params(out)
+    except translator.TranslateError as e:
+        return jsonify(error=str(e)), 400
+    except (TypeError, ValueError):
+        return jsonify(error='AI trả lời sai dạng. Hãy thử lại.'), 400
+    return jsonify(params=params, note=str(out.get('note') or '')[:300])
+
+
+def find_remix_job(draft):
+    with lock:
+        return next((j for j in jobs.values() if j.get('kind') == 'remix' and (j.get('stats') or {}).get('draft') == draft),
+                    None)
+
+
+@app.get('/api/remix/<draft>/sample')
+def remix_sample(draft):
+    folder = dubber.draft_folder(draft)
+    if folder:
+        return send_file(folder / 'mau.mp3', mimetype='audio/mpeg')
+    job = find_remix_job(draft)  # đã lưu: mẫu nằm trong thư mục giọng
+    saved = job and job['stats'].get('saved')
+    if saved in dubber.VOICES:
+        return send_file(dubber.voice_sample(saved), mimetype='audio/mpeg')
+    abort(404)
+
+
+@app.post('/api/remix/<draft>/save')
+def remix_save(draft):
+    data = request.get_json(silent=True) or {}
+    label = re.sub(r'\s+', ' ', str(data.get('label') or '')).strip()
+    gender, region = str(data.get('gender') or ''), str(data.get('region') or '')
+    if not label or len(label) > 40 or not re.search(r'\w', label):
+        return jsonify(error='Hãy đặt tên cho giọng, tối đa 40 ký tự.'), 400
+    if gender not in CLONE_GENDERS or region not in CLONE_REGIONS:
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    voice_id = dubber.save_remix(draft, label, f'{gender} · {region} · giọng phối')
+    if not voice_id:
+        return jsonify(error='Bản phối này không còn. Hãy tạo lại.'), 404
+    job = find_remix_job(draft)
+    if job:
+        job['stats']['saved'] = voice_id
+        job['stats']['label'] = label
+    return jsonify(voice=voice_id)
+
+
+def remix_job(job, report):
+    ensure_clone_models(report)
     opts = job['_opts']
+    draft = dubber.remix_voice(opts['voice'], opts['params'], opts['blendVoice'], opts['blend'], job['_folder'], report)
+    job.update(status='done', pct=100, stage='Hoàn tất',
+               stats={'draft': draft, 'base': opts['voice'], 'params': opts['params'], 'blend': opts['blend'],
+                      'blendVoice': opts['blendVoice'], 'took': round(time.time() - job['started'])})
+
+
+def ensure_clone_models(report):
+    """Lần đầu clone hoặc phối giọng: tải mô hình VieNeu và bộ clone nếu chưa có."""
     downloads = []
     if not dubber.vieneu_ready():
         downloads.append((dubber.fetch_vieneu, 'mô hình giọng đọc'))
@@ -383,6 +484,11 @@ def clone_job(job, report):
             report(f'Lần đầu dùng, đang tải {label}: {gb(done)} / {gb(total)} GB…' if total
                    else f'Lần đầu dùng, đang tải {label}…', (done / total if total else 0) * 8)
         fetch(on_model)
+
+
+def clone_job(job, report):
+    opts = job['_opts']
+    ensure_clone_models(report)
     voice_id = dubber.clone_voice(job['_input'], job['_folder'], opts['label'], opts['tag'], opts['start'],
                                   opts['denoise'], report)
     job.update(status='done', pct=100, stage='Hoàn tất',
@@ -675,8 +781,8 @@ def tts_worker():
             job['pct'] = round(pct, 1)
 
         try:
-            if job['kind'] == 'clone':
-                clone_job(job, report)
+            if job['kind'] in ('clone', 'remix'):
+                (clone_job if job['kind'] == 'clone' else remix_job)(job, report)
                 continue  # finally vẫn chạy: dọn thư mục tạm
             opts = job['_opts']
             voice = dubber.VOICES.get(opts['voice'])
@@ -808,6 +914,7 @@ def gpu_installed():
 
 def start_workers():
     shutil.rmtree(WORK, ignore_errors=True)
+    shutil.rmtree(dubber.REMIX_DRAFTS, ignore_errors=True)  # bản phối thử chưa lưu của lần mở trước
     load_old_jobs()
     threading.Thread(target=detect_device, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()

@@ -594,12 +594,22 @@ def clone_voice(src, workdir, label, tag, start, denoise, report):
         raise DubError(f'Đoạn mẫu chỉ có khoảng {seconds:.0f} giây lời nói. Cần ít nhất {CLONE_MIN} giây, '
                        'tốt nhất 8 đến 12 giây nói liền, rõ ràng, không nhạc nền.')
     voice_id = 'my-' + os.urandom(4).hex()
+    out, sample = _enroll(ref, workdir, denoise, report)
+    report('Đang lưu giọng…', 95)
+    _store(CUSTOM_DIR / voice_id, ref, out, sample,
+           {'label': label, 'tag': tag, 'created': time.time(), 'seconds': round(seconds, 1), 'denoise': bool(denoise)})
+    _add_custom(CUSTOM_DIR / voice_id)
+    return voice_id
+
+
+def _enroll(ref, workdir, denoise, report, blend=None):
+    """Chạy worker tạo giọng từ ref. Trả về (file voice.json chỉ có emb và codes, file wav câu đọc thử)."""
     out = workdir / 'voice.json'
     sample = workdir / 'mau.wav'
     spec = workdir / 'clone.json'
     spec.write_text(json.dumps({'ref': str(ref), 'out': str(out), 'denoise': bool(denoise), 'model_dir': VIENEU_DIR,
-                                'sample_text': SAMPLE_TEXT, 'sample_path': str(sample)}, ensure_ascii=False),
-                    encoding='utf-8')
+                                'sample_text': SAMPLE_TEXT, 'sample_path': str(sample), 'blend': blend},
+                               ensure_ascii=False), encoding='utf-8')
     report('Đang nạp mô hình giọng…', 20)
     log = workdir / 'clone.log'
     with open(log, 'w', encoding='utf-8') as err:
@@ -614,16 +624,116 @@ def clone_voice(src, workdir, label, tag, start, denoise, report):
             _stop_worker(proc)  # bị huỷ giữa chừng
     if proc.returncode or not out.is_file() or not sample.is_file():
         raise _worker_error(log)
-    report('Đang lưu giọng…', 95)
+    return out, sample
+
+
+def _store(folder, ref, out, sample, meta):
+    """Lưu giọng vào folder: voice.json (emb, codes và thông tin), mau.mp3 nghe thử, mau-goc.wav để phối lại sau."""
     data = json.loads(out.read_text(encoding='utf-8'))
-    data.update(label=label, tag=tag, created=time.time(), seconds=round(seconds, 1), denoise=bool(denoise))
-    folder = CUSTOM_DIR / voice_id
+    data.update(meta)
     folder.mkdir(parents=True)
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(sample), '-ac', '1', '-b:a', '96k', str(folder / 'mau.mp3')],
                    capture_output=True, check=True)
-    os.replace(ref, folder / 'mau-goc.wav')
+    shutil.copyfile(ref, folder / 'mau-goc.wav')
     (folder / 'voice.json').write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
-    _add_custom(folder)
+
+
+# ---------- Phối giọng (voice remix) ----------
+REMIX_DRAFTS = CUSTOM_DIR / '_nhap'  # giọng phối thử, chưa lưu; xoá khi mở app
+BASE_CACHE = CUSTOM_DIR / '_goc'     # đoạn đọc mẫu của giọng có sẵn, làm nguyên liệu để phối
+REMIX_TEXT = ('Xin chào các bạn, hôm nay mình sẽ kể cho các bạn nghe một câu chuyện nhỏ. '
+              'Ngày xưa, ở một ngôi làng ven sông, có một cậu bé rất thích đọc sách và hay hỏi ông nội đủ thứ chuyện.')
+# Tên: (thấp nhất, cao nhất, mặc định). pitch, formant: nửa cung; tempo: lần; warmth: dB; tremble: 0 - 10
+REMIX_PARAMS = {'pitch': (-8, 8, 0), 'formant': (-4, 4, 0), 'tempo': (0.75, 1.3, 1), 'warmth': (-6, 6, 0),
+                'tremble': (0, 10, 0)}
+
+
+def remix_params(values):
+    """Thông số phối giọng đã kẹp trong giới hạn. Giá trị không phải số thì ValueError."""
+    return {k: round(min(hi, max(lo, float(values.get(k, d)))), 2) for k, (lo, hi, d) in REMIX_PARAMS.items()}
+
+
+def remix_filter(p, rate=44100):
+    """Chuỗi bộ lọc ffmpeg: đổi âm sắc (formant) bằng asetrate, phần cao độ còn lại bằng rubberband giữ formant,
+    rồi nhịp nói, độ ấm (bass/treble) và độ run."""
+    shift = 2 ** (p['formant'] / 12)
+    rest = 2 ** ((p['pitch'] - p['formant']) / 12)
+    parts = [f'aresample={rate}']
+    if shift != 1:
+        parts += [f'asetrate={rate * shift:.0f}', f'aresample={rate}']
+    parts.append(f'atempo={p["tempo"] / shift:.5f}')
+    if rest != 1:
+        parts.append(f'rubberband=pitch={rest:.5f}:formant=preserved')
+    if p['warmth']:
+        parts += [f'bass=g={p["warmth"]:.1f}:f=200', f'treble=g={-p["warmth"]:.1f}:f=3500']
+    if p['tremble']:
+        parts.append(f'vibrato=f=5.5:d={p["tremble"] * 0.025:.3f}')
+    return ','.join(parts)
+
+
+def _base_audio(voice_id, workdir):
+    """Đoạn giọng làm nguyên liệu: giọng clone dùng đúng đoạn mẫu đã lưu; giọng có sẵn thì đọc một đoạn mẫu
+    (lưu lại cho lần sau). Trả về (file wav, có nên khử ồn không)."""
+    voice = VOICES[voice_id]
+    if voice.get('custom'):
+        ref = Path(voice['file']).with_name('mau-goc.wav')
+        if ref.is_file():
+            meta = json.loads(Path(voice['file']).read_text(encoding='utf-8'))
+            return ref, bool(meta.get('denoise', True))
+    path = BASE_CACHE / f'{voice_id}.wav'
+    if not path.is_file():
+        BASE_CACHE.mkdir(parents=True, exist_ok=True)
+        raw = Path(workdir) / ('goc.wav' if voice['engine'] == 'vieneu' else 'goc.mp3')
+        if synthesize([(REMIX_TEXT, 0, raw)], voice, lambda p: None, split=True):
+            raise DubError('Không đọc được đoạn mẫu bằng giọng gốc. Kiểm tra mạng rồi thử lại, hoặc chọn giọng khác.')
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(raw), '-ac', '1', '-ar', '44100', str(path)],
+                       capture_output=True, check=True)
+    return path, False
+
+
+def remix_voice(base_id, params, blend_id, blend, workdir, report):
+    """Phối giọng base_id theo params, có thể pha với giọng blend_id (tỉ lệ blend 0..0,75).
+    Kết quả là bản nháp; trả về mã bản nháp, lưu bằng save_remix."""
+    workdir = Path(workdir)
+    report('Đang chuẩn bị giọng gốc…', 5)
+    base, denoise = _base_audio(base_id, workdir)
+    report('Đang biến đổi đoạn mẫu…', 12)
+    ref = workdir / 'mau-goc.wav'
+    r = subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(base), '-af', remix_filter(params), '-ac', '1',
+                        str(ref)], capture_output=True)
+    if r.returncode or not ref.is_file():
+        print(r.stderr.decode('utf-8', 'replace'), flush=True)
+        raise DubError('Không biến đổi được đoạn mẫu. Hãy chỉnh nhẹ các thông số rồi thử lại.')
+    mix = None
+    if blend_id and blend:
+        other = VOICES[blend_id]
+        mix = {'voice': {'file': other['file']} if other.get('file') else other['name'], 'weight': blend}
+    out, sample = _enroll(ref, workdir, denoise, report, mix)
+    report('Đang lưu bản phối…', 95)
+    draft = 'nhap-' + os.urandom(4).hex()
+    _store(REMIX_DRAFTS / draft, ref, out, sample, {'base': base_id, 'params': params, 'blendVoice': blend_id,
+                                                    'blend': blend, 'denoise': denoise})
+    return draft
+
+
+def draft_folder(draft):
+    if not re.fullmatch(r'nhap-[0-9a-f]{8}', draft or ''):
+        return None
+    folder = REMIX_DRAFTS / draft
+    return folder if (folder / 'voice.json').is_file() else None
+
+
+def save_remix(draft, label, tag):
+    """Chuyển bản nháp vào Giọng của tôi. Trả về mã giọng, hoặc None nếu bản nháp không còn."""
+    folder = draft_folder(draft)
+    if not folder:
+        return None
+    meta = json.loads((folder / 'voice.json').read_text(encoding='utf-8'))
+    meta.update(label=label, tag=tag, created=time.time())
+    (folder / 'voice.json').write_text(json.dumps(meta, ensure_ascii=False), encoding='utf-8')
+    voice_id = 'my-' + os.urandom(4).hex()
+    os.replace(folder, CUSTOM_DIR / voice_id)
+    _add_custom(CUSTOM_DIR / voice_id)
     return voice_id
 
 
