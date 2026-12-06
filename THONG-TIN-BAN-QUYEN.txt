@@ -27,6 +27,13 @@ Giọng đọc VieNeu
   https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano
   File nghe thử của các giọng VieNeu được tạo bằng chính mô hình này.
 
+OmniVoice clone (tuỳ chọn, chỉ có khi người dùng chạy cai-omnivoice.bat)
+  Thư viện omnivoice của k2-fsa, giấy phép Apache 2.0: https://github.com/k2-fsa/OmniVoice
+  Trọng số mô hình k2-fsa/OmniVoice, giấy phép CC-BY-NC (Creative Commons Ghi công,
+  Phi thương mại): chỉ được dùng cho mục đích phi thương mại. App tải về khi dùng lần đầu từ:
+  https://huggingface.co/k2-fsa/OmniVoice
+  PyTorch và torchaudio (BSD) được cài vào môi trường riêng .venv-omnivoice.
+
 Thư viện C++ của Microsoft (msvcp140 và các file cùng nhóm)
   Thuộc Microsoft Visual C++ Redistributable, phát hành theo điều khoản của Microsoft.
 

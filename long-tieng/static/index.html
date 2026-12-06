@@ -111,7 +111,13 @@
   #remixBaseRow select { flex: 1; }
   #remixBaseRow button.play { align-self: stretch; }
   .remix-save { margin-top: 12px; }
-  #cloneRec.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #omniFile { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #omniPicked audio { margin-top: 14px; }
+  #omniVoiceList { display: grid; gap: 2px; margin: 0 -8px; }
+  #omniVoiceList .voice { cursor: default; }
+  .warn { font-size: 13px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; padding: 8px 12px; margin: 0 0 16px; }
+  #omniInstall code { font-size: 13px; background: var(--sunken); padding: 1px 6px; border-radius: 5px; }
+  #cloneRec.on, #omniRec.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
   .btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: transparent;
          color: var(--fg); cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap;
@@ -283,6 +289,10 @@
   <button class="nav" type="button" data-page="remix" aria-current="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/><path d="M4 12h16"/></svg>
     <span><b>Phối giọng</b><small>Biến giọng có sẵn thành giọng mới</small></span>
+  </button>
+  <button class="nav" type="button" data-page="omni" aria-current="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5S9.5 6.1 12 3.5z"/></svg>
+    <span><b>OmniVoice clone</b><small>Tạo giọng giống hơn, đọc chậm</small></span>
   </button>
   <div class="side-foot">
     <span id="hint">Đang kết nối…</span>
@@ -639,6 +649,87 @@
     </aside>
   </div>
   </section>
+
+  <!-- ================= OmniVoice clone ================= -->
+  <section class="page" id="page-omni" hidden>
+  <header>
+    <div>
+      <h1>OmniVoice clone</h1>
+      <p class="sub">Tạo giọng mới bằng mô hình OmniVoice của k2-fsa: chỉ cần 3 đến 10 giây giọng mẫu. Giọng tạo xong nằm ở nhóm <b>Giọng của tôi</b> trong Text to Speech, đọc được tiếng Việt, Anh, Pháp, Trung.</p>
+    </div>
+  </header>
+  <p class="warn"><b>Chạy bằng CPU nên chậm:</b> tạo giọng mất khoảng 1 phút. Khi đọc văn bản ở Text to Speech, mỗi giây âm thanh mất khoảng 5 đến 25 giây xử lý tuỳ chất lượng, nên mỗi lần đọc tối đa 5.000 ký tự và giọng này không dùng để lồng tiếng video. Mô hình OmniVoice chỉ được dùng <b>phi thương mại</b> (giấy phép CC-BY-NC).</p>
+  <section class="card" id="omniInstall" hidden style="margin-bottom:16px">
+    <h2>Chưa cài OmniVoice</h2>
+    <p class="note">OmniVoice cần PyTorch nên được cài trong môi trường Python riêng, không ảnh hưởng phần còn lại của app. Tắt app, bấm đúp <code>cai-omnivoice.bat</code> trong thư mục app (tải khoảng 1 GB thư viện), rồi mở lại app. Lần tạo giọng đầu tiên tải thêm khoảng 3 GB mô hình.</p>
+  </section>
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="card-head"><h2><span class="no">1</span>Giọng mẫu</h2></div>
+        <div class="opts">
+          <div class="opt wide"><label for="omniSource">Lấy giọng từ</label><select id="omniSource"></select></div>
+        </div>
+        <div id="omniNew" style="margin-top:12px">
+          <label id="omniDrop" class="drop" tabindex="0">
+            <input type="file" id="omniFile" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.mp4,.mov,.webm" tabindex="-1">
+            <strong>Kéo thả file giọng nói vào đây</strong>
+            <span>hoặc bấm để chọn file · nên dài 6 đến 10 giây, một người nói, không nhạc nền</span>
+          </label>
+          <div class="actions">
+            <button class="btn" type="button" id="omniRec">Ghi âm bằng micro</button>
+            <span id="omniRecTime" class="muted"></span>
+          </div>
+          <div id="omniPicked" hidden>
+            <audio id="omniPreview" controls preload="metadata"></audio>
+            <p class="note" id="omniPickedName"></p>
+            <div class="opts" style="margin-top:12px">
+              <div class="opt"><label for="omniStart">Lấy từ giây thứ</label><input type="text" id="omniStart" inputmode="decimal" value="0"></div>
+              <div class="opt"><div class="lab">&nbsp;</div><button class="btn" type="button" id="omniUseNow">Lấy từ chỗ đang nghe</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="opts" style="margin-top:12px">
+          <div class="opt wide"><label for="omniRefText">Lời nói trong đoạn mẫu</label>
+            <input type="text" id="omniRefText" maxlength="500" autocomplete="off" placeholder="Để trống thì app tự nghe lời bằng Whisper"></div>
+          <div class="opt wide"><label for="omniLang">Tiếng nói trong đoạn mẫu</label>
+            <select id="omniLang"><option value="vi">Tiếng Việt</option><option value="en">Tiếng Anh</option><option value="fr">Tiếng Pháp</option><option value="zh">Tiếng Trung</option></select></div>
+        </div>
+        <p class="note">Gõ đúng lời trong đoạn mẫu giúp giọng clone giống và rõ hơn. App dùng tối đa 10 giây lời nói tính từ giây đã chọn.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><span class="no">2</span>Thông tin giọng</h2></div>
+        <div class="opts">
+          <div class="opt wide"><label for="omniName">Tên giọng</label><input type="text" id="omniName" maxlength="40" autocomplete="off" placeholder="Ví dụ: Giọng của Lan"></div>
+          <div class="opt"><label for="omniGender">Giới tính</label><select id="omniGender"><option>Nữ</option><option>Nam</option></select></div>
+          <div class="opt"><label for="omniRegion">Vùng miền</label><select id="omniRegion"><option value="">Không ghi</option><option>miền Bắc</option><option>miền Trung</option><option>miền Nam</option></select></div>
+          <div class="opt wide"><label for="omniSteps">Chất lượng khi đọc</label>
+            <select id="omniSteps">
+              <option value="8">Nhanh: 8 bước, mỗi giây âm thanh mất khoảng 6 giây</option>
+              <option value="16" selected>Cân bằng: 16 bước, khoảng 10 giây</option>
+              <option value="32">Kỹ nhất: 32 bước, khoảng 26 giây</option>
+            </select></div>
+          <div class="opt wide"><label class="check"><input type="checkbox" id="omniConsent"><span>Đây là giọng của tôi, hoặc tôi được người đó cho phép dùng giọng của họ.</span></label></div>
+        </div>
+        <button class="btn primary go" type="button" id="omniGo">Tạo giọng</button>
+        <p class="msg" id="omniMsg" role="alert"></p>
+        <p class="note" id="omniNote"></p>
+      </section>
+
+      <div id="omniJobs" class="joblist"></div>
+      <p class="empty" id="omniEmpty">Giọng vừa tạo sẽ hiện ở đây để nghe thử.</p>
+    </main>
+
+    <aside>
+      <section class="card">
+        <div class="card-head"><h2>Giọng OmniVoice của tôi</h2><span id="omniCount" class="muted"></span></div>
+        <div id="omniVoiceList"></div>
+        <p class="note" id="omniVoiceNote"></p>
+      </section>
+    </aside>
+  </div>
+  </section>
 </div>
 </div>
 
@@ -954,7 +1045,7 @@ function clock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
-setInterval(() => [views, KV.tts.views, KV.stt.views, KV.clone.views, KV.remix.views].forEach((map) => map.forEach((v) => {
+setInterval(() => [views, ...Object.values(KV).map((k) => k.views)].forEach((map) => map.forEach((v) => {
   if (v.status === 'running' && v.started) v.time.textContent = clock(Date.now() / 1000 - v.started);
 })), 1000);
 
@@ -1011,7 +1102,7 @@ function followSample(button) {
   step();
 }
 
-async function playSample(id, button, lang = target()) {
+async function playSample(id, button, lang = target(), url = null) {
   const same = playing === button;
   stopSample();
   if (same) return;
@@ -1019,7 +1110,7 @@ async function playSample(id, button, lang = target()) {
   button.textContent = 'Đang tải…';
   button.classList.add('playing');
   button.closest('.voice').classList.add('loading');
-  player.src = `/api/voice-sample/${id}?lang=${lang}`;
+  player.src = url || `/api/voice-sample/${id}?lang=${lang}`;
   try {
     await player.play();
     if (playing === button) {
@@ -1083,7 +1174,9 @@ const target = () => $('target').value || 'vi';
 const voiceKey = (t) => (t === 'vi' ? 'voice' : 'voice.' + t);  // tiếng Việt giữ chỗ lưu cũ
 
 // Nhóm của giọng khi lồng tiếng sang tiếng t; null là giọng không đọc được tiếng đó
-function voiceGroup(v, t) {
+// tts: danh sách của Text to Speech, có thêm giọng OmniVoice (đọc mọi tiếng nhưng chậm, không dùng để lồng tiếng)
+function voiceGroup(v, t, tts = false) {
+  if (v.engine === 'omni') return tts ? v.group : null;
   if (v.engine === 'vieneu') return t === 'vi' ? v.group : null;
   if (v.lang === t) return (targets.find((x) => x.id === t) || v).group;
   return v.multi ? v.group : null;
@@ -1154,7 +1247,7 @@ function fillVoices(list) {
   renderRemixVoices();
   if ($('ttsLangs').dataset.ready) {
     $('ttsLangs').querySelectorAll('.lang').forEach((b) => {
-      b.querySelector('small').textContent = `${NATIVE[b.dataset.id] || ''} · ${allVoices.filter((v) => voiceGroup(v, b.dataset.id)).length} giọng`;
+      b.querySelector('small').textContent = `${NATIVE[b.dataset.id] || ''} · ${allVoices.filter((v) => voiceGroup(v, b.dataset.id, true)).length} giọng`;
     });
     ttsRenderVoices();
   }
@@ -1325,6 +1418,7 @@ async function refresh() {
     vieneuReady = d.vieneuReady;
     cloneInfo = d.clone;
     fillVoices(d.voices);
+    fillOmni(d.omni);
     showCloneNote();
     showVoiceNote();
     fillAi(d);
@@ -1342,6 +1436,7 @@ async function refresh() {
       lastStt = of('stt');
       lastClone = of('clone');
       lastRemix = of('remix');
+      lastOmni = of('omni');
     }
     render();
     renderKinds();
@@ -1388,7 +1483,7 @@ window.addEventListener('drop', (e) => e.preventDefault());
 
 // ===================== Thanh bên: chuyển giữa các trang =====================
 const PAGES = { dub: 'Lồng Tiếng Việt', tts: 'Text to Speech · Lồng Tiếng Việt', stt: 'Speech to Text · Lồng Tiếng Việt',
-  clone: 'Clone giọng · Lồng Tiếng Việt', remix: 'Phối giọng · Lồng Tiếng Việt' };
+  clone: 'Clone giọng · Lồng Tiếng Việt', remix: 'Phối giọng · Lồng Tiếng Việt', omni: 'OmniVoice clone · Lồng Tiếng Việt' };
 
 function showPage(name) {
   if (!PAGES[name]) name = 'dub';
@@ -1413,7 +1508,9 @@ const KV = {
   stt: { views: new Map(), box: 'sttJobs', empty: 'sttEmpty' },
   clone: { views: new Map(), box: 'cloneJobs', empty: 'cloneEmpty' },
   remix: { views: new Map(), box: 'remixJobs', empty: 'remixEmpty' },
+  omni: { views: new Map(), box: 'omniJobs', empty: 'omniEmpty' },
 };
+let lastOmni = [];
 let lastTts = [];
 let lastStt = [];
 let lastClone = [];
@@ -1478,6 +1575,7 @@ function summaryKind(kind, s) {
   }
   if (kind === 'clone') return `Xong trong ${seconds(s.took)} · đã thêm vào nhóm Giọng của tôi. Nghe thử câu mẫu bên dưới.`;
   if (kind === 'remix') return `Xong trong ${seconds(s.took)}` + (s.saved ? '.' : ' · nghe thử, ưng thì đặt tên và lưu.');
+  if (kind === 'omni') return `Xong trong ${seconds(s.took)} · đã thêm vào nhóm Giọng của tôi. Nghe thử câu mẫu bên dưới.`;
   return `Xong trong ${seconds(s.seconds)} · ${s.lines} câu · nhận ra ${langName(s.language)}`
     + (s.target ? ` · đã dịch sang ${langName(s.target)} (${s.tokens.toLocaleString('vi-VN')} token AI)` : '')
     + (s.skippedTranslation ? ' · file đã là ngôn ngữ cần dịch nên không dịch lại' : '');
@@ -1502,7 +1600,7 @@ function updateKind(kind, job) {
       v.bar.remove();
       v.foot.remove();
       v.time.textContent = '';
-      ({ tts: finishTts, stt: finishStt, clone: finishClone, remix: finishRemix })[kind](v, job);
+      ({ tts: finishTts, stt: finishStt, clone: finishClone, remix: finishRemix, omni: finishOmni })[kind](v, job);
     }
     return;
   }
@@ -1524,7 +1622,7 @@ function updateKind(kind, job) {
 }
 
 function renderKinds() {
-  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()], clone: lastClone, remix: lastRemix };
+  const sets = { tts: lastTts, stt: [...lastStt, ...pendingStt.values()], clone: lastClone, remix: lastRemix, omni: lastOmni };
   Object.keys(KV).forEach((kind) => {
     const list = sets[kind];
     list.forEach((j) => updateKind(kind, j));
@@ -1542,6 +1640,7 @@ function addRemoveKind(parent, kind, job) {
     if (kind === 'tts') lastTts = lastTts.filter((j) => j.id !== job.id);
     else if (kind === 'clone') lastClone = lastClone.filter((j) => j.id !== job.id);
     else if (kind === 'remix') lastRemix = lastRemix.filter((j) => j.id !== job.id);
+    else if (kind === 'omni') lastOmni = lastOmni.filter((j) => j.id !== job.id);
     else lastStt = lastStt.filter((j) => j.id !== job.id);
     renderKinds();
     fetch(`/api/jobs/${job.id}/remove`, { method: 'POST' }).then(() => { actionSeq++; poll(); });
@@ -1564,12 +1663,17 @@ function fileLink(text, href, cls) {
 
 // ===================== Text to Speech =====================
 const TTS = { lang: 'vi', voice: null };
-const ttsMax = () => (info && info.ttsMaxChars) || 60000;
+const ttsMax = () => {
+  const v = ttsVoice();
+  if (v && v.engine === 'omni') return (info && info.omni && info.omni.ttsMax) || 5000;
+  return (info && info.ttsMaxChars) || 60000;
+};
 
 function ttsCount() {
   const n = $('ttsText').value.length;
   $('ttsCount').textContent = `${n.toLocaleString('vi-VN')} / ${ttsMax().toLocaleString('vi-VN')} ký tự`;
   $('ttsCount').classList.toggle('over', n > ttsMax());
+  ttsShowVoice();
 }
 
 // Phụ đề .srt/.vtt: bỏ số thứ tự, mốc thời gian và thẻ định dạng, chỉ giữ lời
@@ -1618,7 +1722,7 @@ function ttsFill() {
     b.type = 'button';
     b.dataset.id = t.id;
     b.setAttribute('role', 'radio');
-    const n = allVoices.filter((v) => voiceGroup(v, t.id)).length;
+    const n = allVoices.filter((v) => voiceGroup(v, t.id, true)).length;
     b.append(el('b', '', t.label[0].toUpperCase() + t.label.slice(1)), el('small', '', `${NATIVE[t.id] || ''} · ${n} giọng`));
     b.onclick = () => ttsSetLang(t.id);
     box.appendChild(b);
@@ -1639,9 +1743,27 @@ function ttsSetLang(lang) {
 
 function ttsPick(id, label) {
   TTS.voice = id;
+  TTS.label = label;
   save('tts.voice.' + TTS.lang, id);
-  $('voiceNowTts').textContent = 'Đang chọn: ' + label;
+  ttsShowVoice();
+  ttsCount();
   $('ttsVoices').querySelectorAll('.voice').forEach((r) => r.classList.toggle('on', r.dataset.id === id));
+}
+
+// Giọng OmniVoice đọc chậm: báo trước văn bản này mất bao lâu
+const ttsVoice = () => allVoices && allVoices.find((v) => v.id === TTS.voice);
+function ttsShowVoice() {
+  const v = ttsVoice();
+  let text = 'Đang chọn: ' + (TTS.label || '');
+  if (v && v.engine === 'omni') {
+    const n = $('ttsText').value.trim().length;
+    const rtf = (info && info.omni && info.omni.rtf && info.omni.rtf[v.steps || 16]) || 9.5;
+    const audio = n / 14 / Number($('ttsSpeed').value || 1);
+    text += ' · giọng OmniVoice đọc chậm'
+      + (n ? `, văn bản này mất khoảng ${seconds(Math.round(audio * rtf + 20))}` : '')
+      + '. Trong lúc đọc, việc lồng tiếng phải chờ.';
+  }
+  $('voiceNowTts').textContent = text;
 }
 
 function ttsRenderVoices() {
@@ -1650,7 +1772,7 @@ function ttsRenderVoices() {
   stopSample();
   box.textContent = '';
   $('ttsChips').textContent = '';
-  const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, lang) })).filter((v) => v.shown);
+  const list = allVoices.map((v) => ({ ...v, shown: voiceGroup(v, lang, true) })).filter((v) => v.shown);
   [...list].sort(voiceOrder).reduce((group, v) => {
     if (v.shown !== group) box.appendChild(el('h3', '', v.shown));
     const row = el('label', 'voice');
@@ -1752,7 +1874,7 @@ $('ttsText').addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTra
 ['ttsSpeed', 'ttsPitch'].forEach((k) => {
   const s = saved(k);
   if (s !== null) $(k).value = s;
-  $(k).addEventListener('input', ttsShowTune);
+  $(k).addEventListener('input', () => { ttsShowTune(); ttsShowVoice(); });
   $(k).addEventListener('change', () => save(k, $(k).value));
 });
 $('ttsGo').addEventListener('click', ttsGo);
@@ -2021,38 +2143,44 @@ function clonePick(file, recorded) {
   if (!recorded && !$('cloneName').value.trim()) $('cloneName').value = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
 }
 
-async function cloneRecord() {
-  if (CLONE.rec) { CLONE.rec.stop(); return; }
-  setMsg('cloneMsg', '');
+// Ghi âm bằng micro: bấm lần đầu bắt đầu, bấm lần nữa dừng rồi trả file qua done(file)
+const recorders = new Map();
+async function toggleRecord(button, timeEl, msgId, hint, done) {
+  if (recorders.has(button)) { recorders.get(button).stop(); return; }
+  setMsg(msgId, '');
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    setMsg('cloneMsg', 'Không mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại.');
+    setMsg(msgId, 'Không mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại.');
     return;
   }
   const rec = new MediaRecorder(stream);
   const parts = [];
   const began = Date.now();
-  const show = () => { $('cloneRecTime').textContent = `Đang ghi ${clock((Date.now() - began) / 1000)} · nói tự nhiên 10 đến 20 giây`; };
+  const show = () => { timeEl.textContent = `Đang ghi ${clock((Date.now() - began) / 1000)} · ${hint}`; };
   const timer = setInterval(show, 250);
   rec.ondataavailable = (e) => parts.push(e.data);
   rec.onstop = () => {
     clearInterval(timer);
     stream.getTracks().forEach((t) => t.stop());
-    CLONE.rec = null;
-    $('cloneRec').textContent = 'Ghi âm bằng micro';
-    $('cloneRec').classList.remove('on');
-    $('cloneRecTime').textContent = '';
+    recorders.delete(button);
+    button.textContent = 'Ghi âm bằng micro';
+    button.classList.remove('on');
+    timeEl.textContent = '';
     const type = rec.mimeType || 'audio/webm';
     const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm';
-    clonePick(new File(parts, `ghi-am.${ext}`, { type }), true);
+    done(new File(parts, `ghi-am.${ext}`, { type }));
   };
   rec.start();
-  CLONE.rec = rec;
+  recorders.set(button, rec);
   show();
-  $('cloneRec').textContent = 'Dừng ghi âm';
-  $('cloneRec').classList.add('on');
+  button.textContent = 'Dừng ghi âm';
+  button.classList.add('on');
+}
+
+function cloneRecord() {
+  toggleRecord($('cloneRec'), $('cloneRecTime'), 'cloneMsg', 'nói tự nhiên 10 đến 20 giây', (file) => clonePick(file, true));
 }
 
 async function cloneGo() {
@@ -2399,6 +2527,166 @@ $('remixBasePlay').addEventListener('click', () => playSample($('remixVoice').va
 $('remixAskForm').addEventListener('submit', remixAsk);
 $('remixGo').addEventListener('click', remixGo);
 remixShow();
+
+// ===================== OmniVoice clone =====================
+const OMNI = { file: null, url: null, info: null, sig: '', sending: false };
+const OMNI_STEP_NAMES = { 8: 'nhanh', 16: 'cân bằng', 32: 'kỹ nhất' };
+
+function fillOmni(o) {
+  OMNI.info = o || null;
+  const ok = !!(o && o.available);
+  $('omniInstall').hidden = ok;
+  $('omniGo').disabled = !ok || OMNI.sending;
+  $('omniNote').textContent = !ok ? 'Máy này chưa cài OmniVoice nên chưa tạo giọng được.'
+    : !o.ready ? 'Lần tạo giọng đầu tiên app tải thêm khoảng 3 GB mô hình, các lần sau chạy ngay trên máy, không cần mạng.'
+      : 'Tạo một giọng mất khoảng 1 phút: app nghe lời trong đoạn mẫu rồi đọc thử một câu.';
+  const mine = allVoices.filter((v) => v.custom);
+  const sig = mine.map((v) => v.id).join();
+  if (sig !== OMNI.sig) {
+    OMNI.sig = sig;
+    renderOmniSources(mine.filter((v) => v.engine === 'vieneu'));
+    renderOmniVoices(mine.filter((v) => v.engine === 'omni'));
+  }
+}
+
+// Ngoài file mới, có thể lấy lại đoạn mẫu của một giọng đã clone bằng VieNeu
+function renderOmniSources(clones) {
+  const sel = $('omniSource');
+  const keep = sel.value;
+  sel.textContent = '';
+  sel.append(new Option('File mới hoặc ghi âm', ''));
+  if (clones.length) {
+    const g = document.createElement('optgroup');
+    g.label = 'Đoạn mẫu của giọng đã clone bằng VieNeu';
+    clones.forEach((v) => g.append(new Option(v.label, v.id)));
+    sel.append(g);
+  }
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '';
+  omniSourceShow();
+}
+
+function omniSourceShow() {
+  const id = $('omniSource').value;
+  $('omniNew').hidden = !!id;
+  if (id && !$('omniName').value.trim()) {
+    const v = allVoices.find((x) => x.id === id);
+    if (v) $('omniName').value = (v.label + ' (OmniVoice)').slice(0, 40);
+  }
+}
+
+function renderOmniVoices(list) {
+  const box = $('omniVoiceList');
+  box.textContent = '';
+  [...list].sort((a, b) => (b.created || 0) - (a.created || 0)).forEach((v) => {
+    const row = el('div', 'voice');
+    row.dataset.id = v.id;
+    const who = el('span', 'who');
+    who.append(el('b', '', v.label), el('small', '', v.tag.replace(/ · OmniVoice, đọc chậm$/, '')));
+    const play = el('button', 'play', 'Nghe thử');
+    play.type = 'button';
+    play.onclick = () => playSample(v.id, play, 'vi');
+    const use = el('button', 'link', 'Dùng');
+    use.type = 'button';
+    use.onclick = () => useVoice(v.id);
+    const del = el('button', 'link', 'Xoá');
+    del.type = 'button';
+    del.onclick = () => removeVoice(v);
+    row.append(who, play, use, del, el('i', 'vbar'));
+    box.appendChild(row);
+  });
+  $('omniCount').textContent = list.length ? `${list.length} giọng` : '';
+  $('omniVoiceNote').textContent = list.length
+    ? 'Các giọng này nằm ở nhóm "Giọng của tôi" khi chọn giọng ở Text to Speech. Bấm Dùng để chuyển sang đó.'
+    : 'Chưa có giọng nào. Giọng tạo xong sẽ hiện ở đây.';
+}
+
+function omniPick(file, recorded) {
+  setMsg('omniMsg', '');
+  if (!file) return;
+  if (OMNI.url) URL.revokeObjectURL(OMNI.url);
+  OMNI.file = file;
+  OMNI.url = URL.createObjectURL(file);
+  $('omniPreview').src = OMNI.url;
+  $('omniPicked').hidden = false;
+  $('omniPickedName').textContent = (recorded ? 'Đoạn vừa ghi âm' : 'Đã chọn: ' + file.name)
+    + ` · ${(file.size / 1048576).toFixed(1).replace('.', ',')} MB`;
+  $('omniStart').value = '0';
+  $('omniRefText').value = '';
+  if (!recorded && !$('omniName').value.trim()) $('omniName').value = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
+}
+
+async function omniGo() {
+  setMsg('omniMsg', '');
+  const source = $('omniSource').value;
+  const label = $('omniName').value.trim();
+  const start = Number(($('omniStart').value.trim() || '0').replace(',', '.'));
+  if (!source && !OMNI.file) { setMsg('omniMsg', 'Hãy chọn file hoặc ghi âm một đoạn giọng mẫu.'); return; }
+  if (!source && !(start >= 0)) { setMsg('omniMsg', 'Giây bắt đầu phải là một con số, ví dụ 0 hoặc 12,5.'); $('omniStart').focus(); return; }
+  if (!label) { setMsg('omniMsg', 'Hãy đặt tên cho giọng.'); $('omniName').focus(); return; }
+  if (!$('omniConsent').checked) { setMsg('omniMsg', 'Hãy tick xác nhận bạn có quyền dùng giọng này.'); return; }
+  const form = new FormData();
+  if (source) form.append('source', source);
+  else { form.append('ref', OMNI.file, OMNI.file.name); form.append('start', String(start)); }
+  Object.entries({ refText: $('omniRefText').value.trim(), label, gender: $('omniGender').value, region: $('omniRegion').value,
+    lang: $('omniLang').value, steps: $('omniSteps').value, consent: '1' }).forEach(([k, v]) => form.append(k, v));
+  OMNI.sending = true;
+  $('omniGo').disabled = true;
+  net(1);
+  try {
+    const r = await fetch('/api/omni', { method: 'POST', body: form });
+    const d = await r.json();
+    if (r.ok) {
+      actionSeq++;
+      lastOmni = [...lastOmni.filter((j) => j.id !== d.id), d];
+      renderKinds();
+      poll();
+      $('omniName').value = '';
+    } else {
+      setMsg('omniMsg', d.error);
+    }
+  } catch {
+    setMsg('omniMsg', 'Mất kết nối với app. Hãy mở lại app rồi thử lại.');
+  }
+  net(-1);
+  OMNI.sending = false;
+  $('omniGo').disabled = !(OMNI.info && OMNI.info.available);
+}
+
+function finishOmni(v, job) {
+  const s = job.stats || {};
+  if (s.refText) v.root.append(el('p', 'note', 'Lời app nghe được trong đoạn mẫu: ' + s.refText));
+  if (!s.voice) { const row = el('div', 'actions'); addRemoveKind(row, 'omni', job); v.root.append(row); return; }
+  const audio = el('audio');
+  audio.controls = true;
+  audio.preload = 'metadata';
+  audio.src = `/api/voice-sample/${s.voice}?lang=vi`;
+  const row = el('div', 'actions');
+  const use = el('button', 'btn primary', 'Dùng để đọc văn bản');
+  use.type = 'button';
+  use.onclick = () => useVoice(s.voice);
+  row.append(use);
+  addRemoveKind(row, 'omni', job);
+  v.root.append(audio, row);
+}
+
+const omniZone = $('omniDrop');
+$('omniFile').addEventListener('change', (e) => { omniPick(e.target.files[0], false); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((t) => omniZone.addEventListener(t, (e) => { e.preventDefault(); omniZone.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => omniZone.addEventListener(t, (e) => { e.preventDefault(); omniZone.classList.remove('over'); }));
+omniZone.addEventListener('drop', (e) => omniPick(e.dataTransfer.files[0], false));
+omniZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('omniFile').click(); } });
+$('omniRec').addEventListener('click', () => toggleRecord($('omniRec'), $('omniRecTime'), 'omniMsg', 'nói rõ 6 đến 10 giây',
+  (file) => omniPick(file, true)));
+$('omniUseNow').addEventListener('click', () => {
+  $('omniStart').value = (Math.floor($('omniPreview').currentTime * 10) / 10).toString().replace('.', ',');
+});
+$('omniSource').addEventListener('change', () => { setMsg('omniMsg', ''); omniSourceShow(); });
+['omniLang', 'omniSteps', 'omniGender', 'omniRegion'].forEach((k) => {
+  const s = saved('omni.' + k);
+  if (s !== null) $(k).value = s;
+  $(k).addEventListener('change', () => save('omni.' + k, $(k).value));
+});
+$('omniGo').addEventListener('click', omniGo);
 
 showPage(location.hash.slice(1) || saved('page') || 'dub');
 

@@ -192,12 +192,14 @@ def status():
         'gpu': {**addons.gpu, 'card': device['card'], 'ready': dubber.gpu_libs_ready()},
         'vieneuReady': dubber.vieneu_ready(),
         'clone': {'available': dubber.clone_available(), 'ready': dubber.vieneu_ready() and dubber.clone_ready()},
+        'omni': {'available': dubber.omni_available(), 'ready': dubber.omni_available() and dubber.omni_ready(),
+                 'ttsMax': dubber.OMNI_TTS_MAX, 'rtf': dubber.OMNI_RTF},
         'keys': {p: bool(load_config().get('keys', {}).get(p)) for p in translator.MODELS},
         'aiModels': {p: [{'id': m, 'label': t} for m, t in v] for p, v in translator.MODELS.items()},
         'models': [{'id': k, 'label': v[0], 'size': v[2], 'cached': model_cached(v[1])} for k, v in MODELS.items()],
         'voices': [{'id': k, 'label': v['label'], 'tag': v['tag'], 'group': v['group'], 'lang': v['lang'],
                     'multi': bool(v.get('multi')), 'engine': v['engine'], 'custom': bool(v.get('custom')),
-                    'created': v.get('created')} for k, v in list(dubber.VOICES.items())],
+                    'created': v.get('created'), 'steps': v.get('steps')} for k, v in list(dubber.VOICES.items())],
         'targets': [{'id': k, 'label': v['label'], 'group': dubber.NATIVE_GROUPS[k]} for k, v in translator.LANGS.items()],
         'sttLangs': [{'id': k, 'label': v['label']} for k, v in translator.ALL_LANGS.items()],
         'ttsMaxChars': dubber.TTS_MAX_CHARS,
@@ -259,6 +261,8 @@ def read_settings(values):
     if (model not in MODELS or voice not in dubber.VOICES or rounds not in ROUNDS or target not in translator.LANGS
             or not re.fullmatch(r'[a-z]{0,3}', language)):
         return None, 'Tuỳ chọn không hợp lệ.'
+    if dubber.VOICES[voice]['engine'] == 'omni':
+        return None, 'Giọng OmniVoice đọc chậm nên chỉ dùng ở Text to Speech. Hãy chọn giọng khác để lồng tiếng.'
     if not dubber.speaks(dubber.VOICES[voice], target):
         return None, f'Giọng {dubber.VOICES[voice]["label"]} không đọc được {translator.LANGS[target]["label"]}. Hãy chọn giọng khác.'
     try:
@@ -271,7 +275,7 @@ def read_settings(values):
     }, None
 
 
-def add_job(job_id, name, folder, path, settings, url=None, kind='dub'):
+def add_job(job_id, name, folder, path, settings, url=None, kind='dub', heavy=False):
     ai = settings.get('_ai')
     job = {
         'id': job_id, 'kind': kind, 'name': name, 'status': 'queued', 'stage': 'Đang chờ đến lượt…', 'pct': 0,
@@ -281,7 +285,7 @@ def add_job(job_id, name, folder, path, settings, url=None, kind='dub'):
     }
     with lock:
         jobs[job_id] = job
-    (tts_tasks if kind in ('tts', 'clone', 'remix') else tasks).put(job_id)
+    (tts_tasks if kind in ('tts', 'clone', 'remix') and not heavy else tasks).put(job_id)
     return jsonify(public(job))
 
 
@@ -315,12 +319,18 @@ def read_tts_settings(data):
         return None, 'Tuỳ chọn không hợp lệ.'
     if not dubber.speaks(dubber.VOICES[voice], lang):
         return None, f'Giọng {dubber.VOICES[voice]["label"]} không đọc được {translator.LANGS[lang]["label"]}. Hãy chọn giọng khác.'
+    if dubber.VOICES[voice]['engine'] == 'omni':
+        if not dubber.omni_available():
+            return None, 'Máy này chưa cài OmniVoice nên chưa đọc được giọng này. Hãy chạy cai-omnivoice.bat rồi mở lại app.'
+        if len(text) > dubber.OMNI_TTS_MAX:
+            return None, (f'Giọng OmniVoice đọc khá chậm nên mỗi lần tối đa {dubber.OMNI_TTS_MAX:,} ký tự. '
+                          'Hãy chia nhỏ văn bản rồi đọc từng phần.').replace(',', '.', 1)
     try:
         speed = min(2.0, max(0.5, float(data.get('speed', 1))))
         pitch = min(10, max(-10, round(float(data.get('pitch', 0)))))
     except (TypeError, ValueError):
         return None, 'Tuỳ chọn không hợp lệ.'
-    return {'text': text, 'voice': voice, 'speed': speed, 'pitch': pitch}, None
+    return {'text': text, 'voice': voice, 'lang': lang, 'speed': speed, 'pitch': pitch}, None
 
 
 @app.post('/api/tts')
@@ -331,7 +341,9 @@ def add_tts():
     job_id, folder = new_folder()
     first = re.sub(r'\s+', ' ', opts['text'])
     name = first[:48] + ('…' if len(first) > 48 else '')
-    return add_job(job_id, name, folder, None, {'_opts': opts}, kind='tts')
+    # Giọng OmniVoice nặng CPU như lồng tiếng: xếp chung hàng để không chạy hai mô hình lớn cùng lúc
+    heavy = dubber.VOICES[opts['voice']]['engine'] == 'omni'
+    return add_job(job_id, name, folder, None, {'_opts': opts}, kind='tts', heavy=heavy)
 
 
 # ---------- Clone giọng ----------
@@ -379,8 +391,9 @@ def add_remix():
     base, other = str(data.get('voice') or ''), str(data.get('blendVoice') or '')
     if not dubber.clone_available():
         return jsonify(error='Máy này chưa có giọng VieNeu nên chưa phối giọng được.'), 400
-    if base not in dubber.VOICES or not dubber.speaks(dubber.VOICES[base], 'vi'):
-        return jsonify(error='Hãy chọn giọng gốc đọc được tiếng Việt.'), 400
+    if (base not in dubber.VOICES or not dubber.speaks(dubber.VOICES[base], 'vi')
+            or dubber.VOICES[base]['engine'] == 'omni'):
+        return jsonify(error='Hãy chọn giọng gốc đọc được tiếng Việt (giọng VieNeu, Microsoft hoặc giọng clone).'), 400
     try:
         params = dubber.remix_params(data)
         blend = round(min(0.75, max(0.0, float(data.get('blend') or 0))), 2)
@@ -470,6 +483,76 @@ def remix_job(job, report):
     job.update(status='done', pct=100, stage='Hoàn tất',
                stats={'draft': draft, 'base': opts['voice'], 'params': opts['params'], 'blend': opts['blend'],
                       'blendVoice': opts['blendVoice'], 'took': round(time.time() - job['started'])})
+
+
+# ---------- OmniVoice clone ----------
+@app.post('/api/omni')
+def add_omni():
+    """Tạo giọng OmniVoice. Form multipart: ref (file mẫu) hoặc source (giọng clone my-… dùng lại đoạn mẫu của nó),
+    refText (lời trong đoạn mẫu, trống thì app tự nghe), label, gender, region, lang (tiếng trong đoạn mẫu),
+    steps (chất lượng khi đọc), start, consent=1."""
+    if not dubber.omni_available():
+        return jsonify(error='Máy này chưa cài OmniVoice. Hãy chạy cai-omnivoice.bat rồi mở lại app.'), 400
+    f = request.form
+    ref_text = re.sub(r'\s+', ' ', str(f.get('refText') or '')).strip()[:500]
+    label = re.sub(r'\s+', ' ', str(f.get('label') or '')).strip()
+    gender, region = str(f.get('gender') or ''), str(f.get('region') or '')
+    lang, source = str(f.get('lang') or 'vi'), str(f.get('source') or '')
+    if not label:
+        return jsonify(error='Hãy đặt tên cho giọng.'), 400
+    if (len(label) > 40 or gender not in CLONE_GENDERS or region not in CLONE_REGIONS + ('',)
+            or lang not in translator.LANGS or f.get('consent') != '1'):
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    try:
+        steps = int(f.get('steps') or 16)
+        start = min(3600.0, max(0.0, float(f.get('start') or 0)))
+    except ValueError:
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    if steps not in dubber.OMNI_STEPS:
+        return jsonify(error='Tuỳ chọn không hợp lệ.'), 400
+    upload = request.files.get('ref')
+    job_id, folder = new_folder()
+    if upload and upload.filename:
+        ext = Path(upload.filename).suffix.lower()
+        if ext not in MEDIA_EXT:
+            shutil.rmtree(folder, ignore_errors=True)
+            return jsonify(error='Định dạng file mẫu chưa hỗ trợ. Hãy chọn file âm thanh như MP3, WAV, M4A.'), 400
+        src = folder / ('input' + ext)
+        upload.save(src)
+    else:
+        mine = dubber.VOICES.get(source) if source.startswith('my-') else None
+        src = mine and Path(mine['file']).with_name('mau-goc.wav')
+        if not src or not src.is_file():
+            shutil.rmtree(folder, ignore_errors=True)
+            return jsonify(error='Hãy chọn file giọng mẫu hoặc ghi âm một đoạn.'), 400
+        start = 0.0
+    tag = ' · '.join(x for x in (gender, region, 'OmniVoice, đọc chậm') if x)
+    opts = {'src': str(src), 'refText': ref_text, 'label': label, 'tag': tag, 'lang': lang, 'steps': steps,
+            'start': start}
+    return add_job(job_id, label, folder, None, {'_opts': opts}, kind='omni')
+
+
+def omni_job(job, report):
+    """Cắt đoạn mẫu, nghe lời trong đó nếu người dùng không gõ, đọc thử một câu rồi lưu vào Giọng của tôi."""
+    opts = job['_opts']
+    work = job['_folder']
+    report('Đang chuẩn bị đoạn mẫu…', 2)
+    ref = dubber.omni_ref(opts['src'], opts['start'], work)
+    ref_text = opts['refText']
+    if not ref_text:
+        model = 'large-v3-turbo' if model_cached(MODELS['large-v3-turbo'][1]) else 'small'
+        report('Đang nghe lời trong đoạn mẫu…', 4)
+        words, _ = dubber.transcribe(ref, model, opts['lang'], lambda p: report('Đang nghe lời trong đoạn mẫu…', 4 + p * 8))
+        ref_text = ' '.join(c['text'] for c in dubber.split_sentences(words)).strip()
+        if not ref_text:
+            raise dubber.DubError('Không nghe ra lời nào trong đoạn mẫu. Hãy chọn đoạn có người nói rõ ràng.')
+    sample, = dubber.omni_render(ref, ref_text, [dubber.SAMPLE_TEXTS[opts['lang']]], opts['lang'], opts['steps'], 1,
+                                 work, report, lambda: job['_cancel'], 12, 96)
+    report('Đang lưu giọng…', 97)
+    voice_id = dubber.save_omni_voice(ref, ref_text, sample, {'label': opts['label'], 'tag': opts['tag'],
+                                                              'lang': opts['lang'], 'steps': opts['steps']})
+    job.update(status='done', pct=100, stage='Hoàn tất',
+               stats={'voice': voice_id, 'refText': ref_text, 'took': round(time.time() - job['started'])})
 
 
 def ensure_clone_models(report):
@@ -762,6 +845,28 @@ def transcribe_job(job, report, fetched):
     })
 
 
+def tts_job(job, report):
+    opts = job['_opts']
+    voice = dubber.VOICES.get(opts['voice'])
+    if not voice:
+        raise dubber.DubError('Giọng này vừa bị xoá. Hãy chọn giọng khác rồi đọc lại.')
+    if voice['engine'] == 'vieneu' and not dubber.vieneu_ready():
+        def on_model(done, total):
+            report(f'Lần đầu dùng, đang tải mô hình giọng đọc: {gb(done)} / {gb(total)} GB…' if total
+                   else 'Lần đầu dùng, đang tải mô hình giọng đọc…', (done / total if total else 0) * 5)
+        dubber.fetch_vieneu(on_model)
+    folder = OUT / TTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = free_stem(folder, time.strftime('%Y%m%d-%H%M%S') + '_' + voice['label'].replace(' ', ''),
+                     ('.mp3', '.srt'))
+    seconds = dubber.speak_text(opts['text'], voice, opts['speed'], opts['pitch'], job['_folder'],
+                                folder / f'{stem}.mp3', report, opts.get('lang', 'vi'), lambda: job['_cancel'])
+    job.update(status='done', pct=100, stage='Hoàn tất',
+               files={'audio': f'{TTS_DIR}/{stem}.mp3', 'srt': f'{TTS_DIR}/{stem}.srt'},
+               stats={'seconds': seconds, 'chars': len(opts['text']), 'voice': voice['label'],
+                      'took': round(time.time() - job['started'])})
+
+
 def tts_worker():
     """Đọc văn bản thành file mp3. Chạy riêng để đọc xong nhanh, không phải chờ video đang lồng tiếng."""
     while True:
@@ -781,28 +886,7 @@ def tts_worker():
             job['pct'] = round(pct, 1)
 
         try:
-            if job['kind'] in ('clone', 'remix'):
-                (clone_job if job['kind'] == 'clone' else remix_job)(job, report)
-                continue  # finally vẫn chạy: dọn thư mục tạm
-            opts = job['_opts']
-            voice = dubber.VOICES.get(opts['voice'])
-            if not voice:
-                raise dubber.DubError('Giọng này vừa bị xoá. Hãy chọn giọng khác rồi đọc lại.')
-            if voice['engine'] == 'vieneu' and not dubber.vieneu_ready():
-                def on_model(done, total):
-                    report(f'Lần đầu dùng, đang tải mô hình giọng đọc: {gb(done)} / {gb(total)} GB…' if total
-                           else 'Lần đầu dùng, đang tải mô hình giọng đọc…', (done / total if total else 0) * 5)
-                dubber.fetch_vieneu(on_model)
-            folder = OUT / TTS_DIR
-            folder.mkdir(parents=True, exist_ok=True)
-            stem = free_stem(folder, time.strftime('%Y%m%d-%H%M%S') + '_' + voice['label'].replace(' ', ''),
-                             ('.mp3', '.srt'))
-            seconds = dubber.speak_text(opts['text'], voice, opts['speed'], opts['pitch'], job['_folder'],
-                                        folder / f'{stem}.mp3', report)
-            job.update(status='done', pct=100, stage='Hoàn tất',
-                       files={'audio': f'{TTS_DIR}/{stem}.mp3', 'srt': f'{TTS_DIR}/{stem}.srt'},
-                       stats={'seconds': seconds, 'chars': len(opts['text']), 'voice': voice['label'],
-                              'took': round(time.time() - job['started'])})
+            ({'clone': clone_job, 'remix': remix_job}.get(job['kind']) or tts_job)(job, report)
         except dubber.Cancelled:
             job['status'] = 'cancelled'
         except dubber.DubError as e:
@@ -852,6 +936,9 @@ def worker():
             return report_model
 
         try:
+            if job['kind'] in ('omni', 'tts'):  # tts ở đây là đọc bằng giọng OmniVoice
+                (omni_job if job['kind'] == 'omni' else tts_job)(job, report)
+                continue  # finally vẫn chạy: dọn thư mục tạm
             started = time.monotonic()
             if job['_url']:
                 job['stage'] = 'Đang mở link…'

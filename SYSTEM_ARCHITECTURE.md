@@ -4,11 +4,11 @@ Tài liệu mô tả cách app Lồng Tiếng được tổ chức và dữ li�
 
 ## 1. Tổng quan
 
-App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa năm chức năng: *Lồng tiếng*, *Text to Speech*, *Speech to Text*, *Clone giọng* và *Phối giọng*. Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
+App là một **máy chủ web cục bộ** (Flask) kèm giao diện một trang (HTML/JS thuần) có **thanh bên trái** chuyển giữa sáu chức năng: *Lồng tiếng*, *Text to Speech*, *Speech to Text*, *Clone giọng*, *Phối giọng* và *OmniVoice clone* (tuỳ chọn). Mỗi chức năng là một "việc" (job) gửi lên máy chủ; máy chủ xếp việc vào hàng đợi, luồng nền xử lý và trang web hỏi trạng thái định kỳ (polling).
 
 | Loại việc (`kind`) | Hàng đợi / luồng | Lý do |
 |---|---|---|
-| `dub` (lồng tiếng) và `stt` (chép lời) | `tasks`, **một luồng `worker`** làm lần lượt | Đều chạy Whisper, nặng CPU/GPU nên không chạy song song |
+| `dub` (lồng tiếng), `stt` (chép lời), `omni` (tạo giọng OmniVoice) và `tts` đọc bằng giọng OmniVoice | `tasks`, **một luồng `worker`** làm lần lượt | Đều nặng CPU/GPU (Whisper, PyTorch) nên không chạy song song |
 | `tts` (đọc văn bản), `clone` (tạo giọng) và `remix` (phối giọng) | `tts_tasks`, luồng `tts_worker` riêng | Nhẹ, có hàng riêng để không phải chờ video đang lồng tiếng |
 
 ```mermaid
@@ -73,8 +73,9 @@ flowchart LR
 | [`downloader.py`](long-tieng/downloader.py) | Tải video hoặc chỉ âm thanh (`audio_only`) từ link bằng yt-dlp, chuẩn hoá link Bilibili, dịch lỗi sang tiếng Việt |
 | [`addons.py`](long-tieng/addons.py) | Phần tải thêm sau cài đặt: thư viện card NVIDIA, bản yt-dlp mới (từ PyPI, kiểm tra SHA-256) |
 | [`vieneu_worker.py`](long-tieng/vieneu_worker.py) | Tiến trình Python riêng đọc giọng VieNeu, nhận file JSON qua dòng lệnh hoặc stdin. `--clone` tạo giọng từ đoạn mẫu; giọng là tên có sẵn hoặc `{"file": voice.json}` của giọng clone |
+| [`omni_worker.py`](long-tieng/omni_worker.py) | Tiến trình riêng chạy OmniVoice bằng Python của `.venv-omnivoice` (có PyTorch): nạp mô hình, tạo prompt từ đoạn mẫu và lời của nó, đọc từng đoạn thành wav 24 kHz; in `NAP` và `XONG n` để báo tiến độ |
 | [`launcher.pyw`](long-tieng/launcher.pyw) | Điểm vào bản cài đặt: chạy nền, icon khay hệ thống, ghi log vào file, chọn cổng trống |
-| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và năm trang `page-dub`, `page-tts`, `page-stt`, `page-clone`, `page-remix`, chuyển bằng `#dub`, `#tts`, `#stt`, `#clone`, `#remix` trên địa chỉ |
+| [`static/index.html`](long-tieng/static/index.html) | Toàn bộ giao diện (CSS và JS nằm trong một file): thanh bên và sáu trang `page-dub`, `page-tts`, `page-stt`, `page-clone`, `page-remix`, `page-omni`, chuyển bằng `#dub`, `#tts`, `#stt`, `#clone`, `#remix`, `#omni` trên địa chỉ |
 | [`translator.py`](long-tieng/translator.py) `remix_settings` | Nhờ AI đổi câu mô tả giọng thành thông số phối giọng (dùng chung client và API key với phần dịch) |
 | `static/giong-mau/` | File mp3 nghe thử cho từng giọng và từng tiếng |
 
@@ -153,19 +154,33 @@ Không có mô hình mở nào tạo giọng tiếng Việt từ mô tả chữ,
 
 Gợi ý bằng AI (`/api/remix/suggest`) chỉ trả thông số cho các thanh trượt, không tự tạo bản phối. Mô hình kéo giọng về gần giọng tự nhiên một phần (−5 nửa cung đo được khoảng −3). Phối lại một giọng đã phối dùng đoạn mẫu đã biến đổi của nó, phần pha giọng (nằm trong `speaker_emb`) không được giữ.
 
+### OmniVoice clone
+Tuỳ chọn, chỉ bật khi có Python của `.venv-omnivoice` (`dubber.omni_available`). OmniVoice (k2-fsa, 0,6 tỷ tham số, khuếch tán) cần PyTorch nên chạy trong môi trường riêng, không trộn vào `.venv` chính. Giọng OmniVoice không có vector giọng: nó chỉ là đoạn mẫu và lời của đoạn đó, mỗi lần đọc mô hình nghe lại đoạn mẫu.
+
+Tạo giọng (`app.omni_job`, việc `omni` trong hàng `tasks`):
+1. Đoạn mẫu: file tải lên (hoặc `mau-goc.wav` của một giọng clone VieNeu) được `dubber.omni_ref` cắt thành wav 24 kHz mono, tối đa 10 giây (cần ít nhất 3 giây).
+2. Lời trong đoạn mẫu: người dùng gõ, hoặc app nghe bằng faster-whisper (`large-v3-turbo` nếu đã tải, không thì `small`). Nhờ vậy OmniVoice không phải nạp Whisper riêng của nó.
+3. `dubber.omni_render` đọc câu mẫu `SAMPLE_TEXTS[lang]`: ghi `omni.json`, chạy `omni_worker.py` bằng Python của `.venv-omnivoice`; một luồng canh cờ huỷ và tắt tiến trình con ngay khi người dùng bấm Huỷ.
+4. `save_omni_voice` lưu `giong-cua-toi/omni-xxxxxxxx/` gồm `voice.json` (`engine: omni`, tên, tag, lời mẫu, tiếng, số bước), `mau-goc.wav`, `mau.mp3`, rồi `_add_custom` thêm vào `VOICES` (nhóm *Giọng của tôi*, `multi`: đọc mọi tiếng).
+
+Đọc văn bản: `/api/tts` với giọng `engine == 'omni'` giới hạn `OMNI_TTS_MAX` (5.000) ký tự và xếp vào hàng `tasks` (`add_job(heavy=True)`), `worker` gọi chung `tts_job`. `speak_text` chia đoạn ≤ 220 ký tự, gọi `omni_render` với số bước của giọng; tốc độ 0,7 – 1,5 do OmniVoice tự đọc, phần ngoài khoảng đó và cao độ chỉnh bằng `retune` (ffmpeg); phụ đề `.srt` làm như các giọng khác. Lồng tiếng (`read_settings`) và Phối giọng từ chối giọng OmniVoice; giao diện ẩn chúng khỏi hai danh sách đó (`voiceGroup(v, t, tts)`).
+
+Đo trên Core i5-1145G7 (8 luồng): nạp mô hình khoảng 11 giây; mỗi giây âm thanh mất 5,3 giây (8 bước), 9,5 giây (16 bước), khoảng 26 giây (32 bước). Tạo một giọng mất khoảng 1 – 1,5 phút. Trọng số mô hình theo giấy phép CC-BY-NC (phi thương mại).
+
 ## 4. API của máy chủ
 
 | Phương thức và đường dẫn | Chức năng |
 |---|---|
 | `GET /` | Trang giao diện |
 | `GET /api/status` | Trạng thái chung: phiên bản, thiết bị, danh sách giọng, model, ngôn ngữ đích (`targets` cho lồng tiếng và Text to Speech, `sttLangs` cho dịch của Speech to Text), mọi việc đang có (có trường `kind`) |
-| `POST /api/tts` | Tạo việc đọc văn bản: `text`, `voice`, `lang`, `speed` (0,5–2), `pitch` (−10…10) |
+| `POST /api/tts` | Tạo việc đọc văn bản: `text`, `voice`, `lang`, `speed` (0,5–2), `pitch` (−10…10). Giọng OmniVoice tối đa 5.000 ký tự |
 | `PUT /api/clone?...` | Tải đoạn mẫu lên (luồng nhị phân) và tạo việc clone: `name`, `label`, `gender` (Nữ/Nam), `region` (miền Bắc/Trung/Nam), `start` (giây), `denoise`, `consent=1` |
-| `POST /api/voices/<id>/remove` | Xoá một giọng clone (giọng có sẵn trả 404) |
+| `POST /api/voices/<id>/remove` | Xoá một giọng clone, giọng phối hoặc giọng OmniVoice (giọng có sẵn trả 404) |
 | `POST /api/remix` | Tạo bản phối: `voice` (giọng gốc đọc được tiếng Việt), `pitch`, `formant`, `tempo`, `warmth`, `tremble`, `blendVoice` (giọng VieNeu), `blend` (0 – 0,75) |
 | `POST /api/remix/suggest` | Mô tả bằng chữ → thông số: `text`, `voice`, `provider`, `aiModel` (key đã lưu) |
 | `GET /api/remix/<nháp>/sample` | Nghe thử bản phối (đã lưu thì lấy mẫu của giọng đã lưu) |
 | `POST /api/remix/<nháp>/save` | Lưu bản phối thành giọng: `label`, `gender`, `region` |
+| `POST /api/omni` | Tạo giọng OmniVoice, form multipart: `ref` (file mẫu) hoặc `source` (`my-…`: dùng đoạn mẫu của giọng clone VieNeu), `refText` (để trống thì tự nghe), `label`, `gender`, `region`, `lang` (tiếng trong đoạn mẫu), `steps` (8/16/32, dùng khi đọc), `start`, `consent=1` |
 | `PUT /api/extract-text?name=` | Lấy chữ từ file .docx (và các file văn bản khác) |
 | `PUT /api/stt/upload?...` | Tải file âm thanh/video lên để chép lời; tuỳ chọn trong query: `model`, `language`, `translate`, `target`, `provider`, `aiModel` |
 | `POST /api/stt/link` | Chép lời từ link |
@@ -205,8 +220,9 @@ queued ──► running ──► done
 | `long-tieng/ket-qua/speech-to-text/` | File `.txt`, `.srt` của Speech to Text, kèm bản dịch | Không |
 | `long-tieng/tam/<id>/` | Thư mục làm việc tạm; xoá khi xong và khi mở app | Không |
 | `long-tieng/mo-hinh/vieneu/` | Mô hình VieNeu (~520 MB), có `xong.txt` khi tải đủ; thêm bộ clone (~110 MB) và `clone-xong.txt` sau lần clone đầu | Không |
-| `long-tieng/giong-cua-toi/` | Giọng clone và giọng phối đã lưu, mỗi giọng một thư mục `my-…`; `_nhap/` bản phối chưa lưu, `_goc/` đoạn đọc mẫu của giọng có sẵn | Không |
-| `~/.cache/huggingface/` | Mô hình Whisper (nơi `HF_HOME` trỏ tới) | Ngoài dự án |
+| `long-tieng/giong-cua-toi/` | Giọng clone và giọng phối đã lưu, mỗi giọng một thư mục `my-…`; `_nhap/` bản phối chưa lưu, `_goc/` đoạn đọc mẫu của giọng có sẵn; `omni-…` giọng OmniVoice (`voice.json`, `mau-goc.wav`, `mau.mp3`) | Không |
+| `.venv-omnivoice/` | Môi trường Python riêng có PyTorch CPU và gói `omnivoice` (~1 GB), cài bằng `cai-omnivoice.bat` | Không |
+| `~/.cache/huggingface/` | Mô hình Whisper và OmniVoice (~3 GB) (nơi `HF_HOME` trỏ tới) | Ngoài dự án |
 | `long-tieng/static/giong-mau/` | Giọng mẫu đóng sẵn | Có |
 
 Với bản cài đặt (`launcher.pyw`), dữ liệu chuyển sang `%LOCALAPPDATA%\LongTiengViet\` và video kết quả vào thư mục *Videos* của người dùng, nhờ các biến môi trường `LONGTIENG_DATA`, `LONGTIENG_OUT`, `HF_HOME`.
@@ -219,7 +235,8 @@ Với bản cài đặt (`launcher.pyw`), dữ liệu chuyển sang `%LOCALAPPDA
 | `LONGTIENG_OUT` | Thư mục lưu video kết quả (mặc định: `long-tieng/ket-qua`) |
 | `LONGTIENG_VIENEU_PY` | Python dùng để chạy giọng VieNeu. Khi chạy từ mã nguồn, `app.py` tự đặt bằng Python hiện tại nếu có gói `vieneu` |
 | `LONGTIENG_VIENEU_DIR` | Nơi lưu mô hình VieNeu bản ONNX/CPU. Có biến này thì dùng chế độ CPU không cần PyTorch |
-| `HF_HOME` | Nơi Hugging Face lưu mô hình Whisper |
+| `LONGTIENG_OMNI_PY` | Python có gói `omnivoice` để chạy OmniVoice clone (mặc định: `.venv-omnivoice\Scripts\python.exe` cạnh thư mục `long-tieng`) |
+| `HF_HOME` | Nơi Hugging Face lưu mô hình Whisper và OmniVoice |
 
 ## 8. Chế độ chạy
 

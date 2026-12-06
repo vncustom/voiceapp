@@ -147,20 +147,23 @@ def _add_custom(folder):
         meta = json.loads((folder / 'voice.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return
-    VOICES[folder.name] = {'engine': 'vieneu', 'name': meta['label'], 'label': meta['label'], 'tag': meta['tag'],
-                           'group': CUSTOM_GROUP, 'lang': 'vi', 'custom': True, 'file': str(folder / 'voice.json'),
-                           'created': meta.get('created', 0)}
+    voice = {'engine': 'vieneu', 'name': meta['label'], 'label': meta['label'], 'tag': meta['tag'],
+             'group': CUSTOM_GROUP, 'lang': 'vi', 'custom': True, 'file': str(folder / 'voice.json'),
+             'created': meta.get('created', 0)}
+    if meta.get('engine') == 'omni':
+        # Giọng OmniVoice đọc được mọi tiếng của app; chỉ dùng ở Text to Speech vì chạy chậm
+        voice.update(engine='omni', lang=meta.get('lang', 'vi'), multi=True, steps=meta.get('steps', 16))
+    VOICES[folder.name] = voice
 
 
 def load_custom_voices():
-    """Giọng đã clone từ trước, mới nhất ở trên."""
-    if not clone_available() or not CUSTOM_DIR.is_dir():
+    """Giọng đã clone từ trước (VieNeu: my-…, OmniVoice: omni-…), mới nhất ở trên."""
+    if not CUSTOM_DIR.is_dir():
         return
-    for folder in sorted(CUSTOM_DIR.glob('my-*'), key=lambda p: -p.stat().st_mtime):
+    patterns = (['my-*'] if clone_available() else []) + ([OMNI_VOICE_PREFIX + '*'] if omni_available() else [])
+    folders = [f for p in patterns for f in CUSTOM_DIR.glob(p)]
+    for folder in sorted(folders, key=lambda p: -p.stat().st_mtime):
         _add_custom(folder)
-
-
-load_custom_voices()
 
 
 def speaks(voice, target):
@@ -993,29 +996,40 @@ def retune(src, dst, speed, steps):
                    capture_output=True, check=True)
 
 
-def speak_text(text, voice, speed, steps, workdir, out, report):
+def speak_text(text, voice, speed, steps, workdir, out, report, lang='vi', stopped=lambda: False):
     """Đọc cả văn bản thành file mp3 `out`. speed: 0,5 - 2 lần; steps: cao độ, -10 đến +10 nấc.
-    report(chữ, phần trăm) có thể raise để huỷ. Trả về độ dài âm thanh (giây)."""
+    report(chữ, phần trăm) có thể raise để huỷ; stopped() để dừng ngay giọng OmniVoice đang đọc dở.
+    Trả về độ dài âm thanh (giây)."""
     workdir = Path(workdir)
-    chunks = chunk_text(text)
+    omni = voice['engine'] == 'omni'
+    chunks = chunk_text(text, OMNI_CHUNK if omni else TTS_CHUNK)
     if not chunks:
         raise DubError('Không có chữ nào để đọc.')
-    local = voice['engine'] == 'vieneu'
-    ext = '.wav' if local else '.mp3'
-    rate, hz = round((speed - 1) * 100), round(steps * HZ_PER_STEP)
-    jobs = [(c, rate, workdir / f'{i}{ext}', hz) for i, c in enumerate(chunks)]
-    label = f'{len(chunks)} đoạn' if len(chunks) > 1 else 'văn bản'
-    report(f'Đang đọc {label}…', 5)
-    failed = set(synthesize(jobs, voice, lambda p: report(f'Đang đọc {label}…', 5 + p * 75)))
-    if failed and not local:
-        report('Dịch vụ giọng đang chậm, app thử lại…', 80)
-        order = sorted(failed)
-        failed = {order[k] for k in synthesize([jobs[i] for i in order], voice, lambda p: None, split=True)}
-    if failed:
-        raise DubError('Dịch vụ giọng đọc không phản hồi. Kiểm tra mạng rồi thử lại, hoặc chọn giọng khác như VieNeu.')
-    files = [j[2] for j in jobs]
+    if omni:
+        # OmniVoice tự đọc nhanh chậm (tự nhiên hơn tua lại); chỉ tốc độ ngoài khoảng nó hỗ trợ mới tua thêm bằng ffmpeg
+        meta = json.loads(Path(voice['file']).read_text(encoding='utf-8'))
+        native = min(OMNI_SPEED[1], max(OMNI_SPEED[0], speed))
+        files = omni_render(Path(voice['file']).with_name('mau-goc.wav'), meta['ref_text'], chunks, lang,
+                            voice.get('steps', 16), native, workdir, report, stopped, 3, 82)
+        speed /= native
+        local = True
+    else:
+        local = voice['engine'] == 'vieneu'
+        ext = '.wav' if local else '.mp3'
+        rate, hz = round((speed - 1) * 100), round(steps * HZ_PER_STEP)
+        jobs = [(c, rate, workdir / f'{i}{ext}', hz) for i, c in enumerate(chunks)]
+        label = f'{len(chunks)} đoạn' if len(chunks) > 1 else 'văn bản'
+        report(f'Đang đọc {label}…', 5)
+        failed = set(synthesize(jobs, voice, lambda p: report(f'Đang đọc {label}…', 5 + p * 75)))
+        if failed and not local:
+            report('Dịch vụ giọng đang chậm, app thử lại…', 80)
+            order = sorted(failed)
+            failed = {order[k] for k in synthesize([jobs[i] for i in order], voice, lambda p: None, split=True)}
+        if failed:
+            raise DubError('Dịch vụ giọng đọc không phản hồi. Kiểm tra mạng rồi thử lại, hoặc chọn giọng khác như VieNeu.')
+        files = [j[2] for j in jobs]
     if local and (abs(speed - 1) > 0.005 or steps):
-        report('Đang chỉnh tốc độ và cao độ…', 82)
+        report('Đang chỉnh tốc độ và cao độ…', 84)
         tuned = [f.with_name(f.stem + '_t.wav') for f in files]
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda pair: retune(pair[0], pair[1], speed, steps), zip(files, tuned)))
@@ -1041,6 +1055,114 @@ def speak_text(text, voice, speed, steps, workdir, out, report):
         start += length
     write_srt(cues, Path(out).with_suffix('.srt'))
     return round(probe(out)['duration'], 1)
+
+
+# ---------- OmniVoice clone ----------
+# Mô hình k2-fsa/OmniVoice (trọng số CC-BY-NC, chỉ dùng phi thương mại) chạy trong môi trường Python riêng có PyTorch,
+# cài bằng cai-omnivoice.bat. Giọng OmniVoice chỉ là đoạn mẫu và lời của nó: mỗi lần đọc mô hình nghe lại đoạn mẫu.
+# Chạy bằng CPU khá chậm nên chỉ dùng ở Text to Speech (giới hạn ký tự riêng), không dùng để lồng tiếng.
+OMNI_PY = Path(os.environ.get('LONGTIENG_OMNI_PY') or BASE.parent / '.venv-omnivoice' / 'Scripts' / 'python.exe')
+OMNI_WORKER = BASE / 'omni_worker.py'
+OMNI_REPO = 'k2-fsa/OmniVoice'
+OMNI_TTS_MAX = 5000             # ký tự tối đa mỗi lần Text to Speech bằng giọng OmniVoice (~6 phút âm thanh)
+OMNI_CHUNK = 220                # chia nhỏ để báo tiến độ từng đoạn
+OMNI_STEPS = (8, 16, 32)
+OMNI_SPEED = (0.7, 1.5)         # tốc độ OmniVoice tự đọc được; ngoài khoảng này tua thêm bằng ffmpeg
+OMNI_RTF = {8: 5.5, 16: 9.5, 32: 26}  # giây xử lý cho mỗi giây âm thanh, đo trên CPU Core i5 thế hệ 11
+OMNI_REF_MIN, OMNI_REF_MAX = 3, 10   # giây lời nói trong đoạn mẫu, theo khuyến nghị của OmniVoice
+OMNI_VOICE_PREFIX = 'omni-'     # giong-cua-toi/omni-xxxxxxxx/{voice.json, mau-goc.wav, mau.mp3}
+
+
+def omni_available():
+    return OMNI_PY.exists() and OMNI_WORKER.exists()
+
+
+def omni_ready():
+    """Mô hình OmniVoice đã tải về chưa (lần đầu tải khoảng 3 GB)."""
+    from huggingface_hub import constants
+    snapshots = Path(constants.HF_HUB_CACHE) / ('models--' + OMNI_REPO.replace('/', '--')) / 'snapshots'
+    return any(snapshots.glob('*/model.safetensors'))
+
+
+def omni_ref(src, start, workdir):
+    """Cắt đoạn mẫu: bỏ lặng đầu, rút quãng nghỉ dài, mono 24 kHz, tối đa OMNI_REF_MAX giây. Trả về file wav."""
+    ref = Path(workdir) / 'mau-goc.wav'
+    clean = ('highpass=f=60,silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:'
+             'stop_duration=0.5:stop_threshold=-45dB:stop_silence=0.2')
+    r = subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', f'{start:.2f}', '-i', str(src), '-vn', '-af', clean,
+                        '-ac', '1', '-ar', '24000', '-t', str(OMNI_REF_MAX), str(ref)], capture_output=True)
+    if r.returncode or not ref.is_file():
+        raise DubError('Không đọc được âm thanh trong file mẫu. Hãy thử file khác như MP3, WAV, M4A.')
+    seconds = probe(ref)['duration']
+    if seconds < OMNI_REF_MIN:
+        raise DubError(f'Đoạn mẫu chỉ có khoảng {seconds:.0f} giây lời nói. Cần ít nhất {OMNI_REF_MIN} giây, '
+                       'tốt nhất 6 đến 10 giây nói liền, rõ ràng, không nhạc nền.')
+    return ref
+
+
+def omni_render(ref, ref_text, chunks, lang, steps, speed, workdir, report, stopped, lo=12, hi=95):
+    """Đọc từng đoạn trong chunks bằng giọng của đoạn mẫu ref (lời là ref_text) thành các file wav 24 kHz.
+    Tiến độ báo trong khoảng lo - hi phần trăm; stopped() trả True khi người dùng huỷ. Trả về danh sách file."""
+    workdir = Path(workdir)
+    items = [{'text': c, 'path': str(workdir / f'omni-{i}.wav')} for i, c in enumerate(chunks)]
+    spec = workdir / 'omni.json'
+    spec.write_text(json.dumps({'ref': str(ref), 'ref_text': ref_text, 'items': items, 'lang': lang, 'steps': steps,
+                                'speed': speed, 'threads': os.cpu_count() or 4}, ensure_ascii=False), encoding='utf-8')
+    report('Đang nạp mô hình OmniVoice…' if omni_ready() else 'Lần đầu dùng, đang tải mô hình OmniVoice (khoảng 3 GB)…', lo)
+    start = lo + (hi - lo) * 0.05
+    log = workdir / 'omni.log'
+    cancelled = threading.Event()
+    with open(log, 'w', encoding='utf-8') as err:
+        proc = subprocess.Popen([str(OMNI_PY), '-X', 'utf8', str(OMNI_WORKER), str(spec)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=err, text=True, encoding='utf-8', errors='replace',
+                                env=dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1',
+                                         HF_HUB_DISABLE_SYMLINKS_WARNING='1', HF_HUB_DISABLE_TELEMETRY='1'))
+
+        def watch():  # mỗi đoạn có thể mất cả phút: huỷ phải dừng ngay, không chờ đoạn đang đọc xong
+            while proc.poll() is None:
+                if stopped():
+                    cancelled.set()
+                    _stop_worker(proc)
+                    return
+                time.sleep(0.5)
+
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            for line in proc.stdout:
+                if line.startswith('NAP'):
+                    report(f'Đang đọc đoạn 1 / {len(chunks)}…' if len(chunks) > 1 else 'Đang đọc…', start)
+                elif line.startswith('XONG '):
+                    n = int(line.split()[1])
+                    if n < len(chunks):
+                        report(f'Đang đọc đoạn {n + 1} / {len(chunks)}…', start + (hi - start) * n / len(chunks))
+            proc.wait()
+        finally:
+            _stop_worker(proc)
+    if cancelled.is_set():
+        raise Cancelled()
+    files = [Path(x['path']) for x in items]
+    if proc.returncode or not all(f.is_file() for f in files):
+        lines = log.read_text(encoding='utf-8', errors='replace').strip().splitlines()
+        print('\n'.join(lines[-20:]), flush=True)
+        raise DubError('OmniVoice không đọc được: ' + (lines[-1] if lines else 'lỗi không rõ'))
+    return files
+
+
+def save_omni_voice(ref, ref_text, sample, meta):
+    """Lưu giọng OmniVoice vào giong-cua-toi/omni-xxxxxxxx và thêm vào nhóm Giọng của tôi. Trả về id giọng."""
+    voice_id = OMNI_VOICE_PREFIX + os.urandom(4).hex()
+    folder = CUSTOM_DIR / voice_id
+    folder.mkdir(parents=True)
+    shutil.copyfile(ref, folder / 'mau-goc.wav')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(sample), '-ac', '1', '-b:a', '96k', str(folder / 'mau.mp3')],
+                   capture_output=True, check=True)
+    (folder / 'voice.json').write_text(json.dumps({**meta, 'engine': 'omni', 'ref_text': ref_text,
+                                                   'created': time.time()}, ensure_ascii=False), encoding='utf-8')
+    _add_custom(folder)
+    return voice_id
+
+
+load_custom_voices()
 
 
 # ---------- Toàn bộ quy trình ----------
